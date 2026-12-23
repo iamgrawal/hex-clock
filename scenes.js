@@ -1600,8 +1600,8 @@
    * UNIFIED SCENE MANAGER (Single 60fps Loop, Zero Wasted CPU on Inactive Scenes)
    * ========================================================================= */
   class ScenicManager {
-    constructor() {
-      this.activeTheme = "day-night";
+    constructor(initialTheme = null) {
+      this.activeTheme = initialTheme;
       this.getInfo = () => ({ hours: 12, minutes: 0, seconds: 0, primaryTz: "local", now: new Date() });
       this.renderers = {
         "day-night": new DayNightRenderer(document.getElementById("dayNightCanvas")),
@@ -1626,7 +1626,8 @@
 
     setTheme(theme) {
       const prev = this.activeTheme;
-      this.activeTheme = theme || "day-night";
+      this.activeTheme = theme || this.activeTheme;
+      if (!this.activeTheme) return;
 
       const ambientLayer = document.getElementById("ambientLayer");
       if (ambientLayer) {
