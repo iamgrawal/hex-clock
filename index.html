@@ -41,8 +41,8 @@
   <div class="container">
     <header class="top-controls">
       <!-- Audio Controls -->
-      <div class="control-pill audio-controls">
-        <button id="togglePlay" class="control-btn paused" type="button" aria-label="Toggle beat" aria-pressed="false" title="Toggle beat">
+      <div id="audioControlsPill" class="control-pill audio-controls">
+        <button id="togglePlay" class="control-btn paused" type="button" aria-label="Play ambient sound" aria-pressed="false" title="Play / Pause ambient sound">
           <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.02-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z" />
           </svg>
@@ -66,7 +66,24 @@
         </button>
 
         <div class="volume-control">
-          <input type="range" id="volumeSlider" min="0" max="0.2" step="0.01" value="0.02" aria-label="Background volume" title="Volume">
+          <input type="range" id="volumeSlider" min="0" max="1" step="0.02" value="0.35" aria-label="Ambient volume" title="Volume">
+        </div>
+
+        <span class="pill-divider" aria-hidden="true"></span>
+
+        <div class="soundscape-control">
+          <span class="sound-eq" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </span>
+          <label for="soundscapeSelect" class="sr-only">Ambient soundscape</label>
+          <select id="soundscapeSelect" class="interval-select soundscape-select" title="Ambient soundscape">
+            <option value="brown" selected>Deep Calm</option>
+            <option value="rain">Gentle Rain</option>
+            <option value="pad432">432Hz Pad</option>
+            <option value="beats">Original Beats</option>
+          </select>
         </div>
       </div>
 
