@@ -141,6 +141,247 @@ body::before {
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
+  transition: opacity 0.8s ease;
+}
+
+.ambient-layer.hidden-bg {
+  opacity: 0;
+}
+
+/* Scenic Dynamic Backgrounds Layer */
+.scenic-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  pointer-events: none;
+}
+
+.scene.active {
+  opacity: 1;
+}
+
+.scene-svg,
+.world-sun-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Day & Night Clipart Animations */
+.dn-stars circle {
+  fill: #ffffff;
+  animation: starTwinkle 4.5s ease-in-out infinite alternate;
+}
+
+.dn-stars circle:nth-child(2n) {
+  animation-delay: 1.2s;
+  animation-duration: 5.5s;
+}
+
+.dn-stars circle:nth-child(3n) {
+  animation-delay: 2.4s;
+  animation-duration: 3.8s;
+}
+
+.dn-clouds {
+  fill: rgba(255, 255, 255, 0.28);
+}
+
+.cloud-1 {
+  animation: cloudDrift 48s linear infinite;
+}
+
+.cloud-2 {
+  animation: cloudDrift 64s linear infinite reverse;
+}
+
+.cloud-3 {
+  animation: cloudDrift 56s linear infinite;
+}
+
+@keyframes starTwinkle {
+  0% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes cloudDrift {
+  0% {
+    transform: translateX(-60px);
+  }
+  50% {
+    transform: translateX(60px);
+  }
+  100% {
+    transform: translateX(-60px);
+  }
+}
+
+/* Aurora Borealis Scene */
+.scene-aurora {
+  background: linear-gradient(180deg, #030b14 0%, #071929 55%, #0c2638 100%);
+}
+
+.aurora-curtain {
+  position: absolute;
+  top: -15%;
+  left: -20%;
+  width: 140%;
+  height: 75%;
+  filter: blur(55px);
+  opacity: 0.55;
+  mix-blend-mode: screen;
+  will-change: transform;
+}
+
+.aurora-1 {
+  background: radial-gradient(ellipse at 35% 40%, rgba(52, 211, 153, 0.72) 0%, rgba(16, 185, 129, 0.22) 45%, transparent 72%);
+  animation: auroraWave1 18s ease-in-out infinite alternate;
+}
+
+.aurora-2 {
+  background: radial-gradient(ellipse at 65% 35%, rgba(34, 211, 238, 0.6) 0%, rgba(56, 189, 248, 0.2) 48%, transparent 74%);
+  animation: auroraWave2 22s ease-in-out infinite alternate;
+}
+
+.aurora-3 {
+  background: radial-gradient(ellipse at 50% 28%, rgba(168, 85, 247, 0.5) 0%, rgba(139, 92, 246, 0.16) 46%, transparent 72%);
+  animation: auroraWave1 26s ease-in-out infinite alternate-reverse;
+}
+
+.aurora-horizon {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes auroraWave1 {
+  0% {
+    transform: translate(-6%, -4%) skewX(-8deg) scaleY(1);
+  }
+  100% {
+    transform: translate(8%, 6%) skewX(10deg) scaleY(1.18);
+  }
+}
+
+@keyframes auroraWave2 {
+  0% {
+    transform: translate(6%, 4%) skewX(10deg) scaleY(1.1);
+  }
+  100% {
+    transform: translate(-8%, -5%) skewX(-8deg) scaleY(0.95);
+  }
+}
+
+/* Cosmic Nebula Scene */
+.scene-cosmic {
+  background: radial-gradient(ellipse at 50% 45%, #161032 0%, #090617 65%, #03020a 100%);
+}
+
+.nebula {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.45;
+  mix-blend-mode: screen;
+}
+
+.nebula-1 {
+  width: 60vmax;
+  height: 60vmax;
+  top: -12vmax;
+  left: -10vmax;
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.55) 0%, rgba(79, 70, 229, 0.2) 50%, transparent 75%);
+  animation: auroraWave1 30s ease-in-out infinite alternate;
+}
+
+.nebula-2 {
+  width: 55vmax;
+  height: 55vmax;
+  bottom: -15vmax;
+  right: -10vmax;
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.42) 0%, rgba(14, 165, 233, 0.2) 50%, transparent 75%);
+  animation: auroraWave2 34s ease-in-out infinite alternate;
+}
+
+.shooting-star {
+  position: absolute;
+  top: 18%;
+  left: 72%;
+  width: 140px;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.9), transparent);
+  transform: rotate(-28deg);
+  opacity: 0;
+  animation: shootingStar 11s ease-in-out infinite;
+}
+
+@keyframes shootingStar {
+  0%,
+  82%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(-28deg);
+  }
+  86% {
+    opacity: 0.9;
+  }
+  94% {
+    opacity: 0;
+    transform: translate(-380px, 210px) rotate(-28deg);
+  }
+}
+
+/* Zen Ocean & Lighthouse Scene */
+.wave-1 {
+  animation: waveSway 10s ease-in-out infinite alternate;
+}
+
+.wave-2 {
+  animation: waveSway 14s ease-in-out infinite alternate-reverse;
+}
+
+.wave-3 {
+  animation: waveSway 18s ease-in-out infinite alternate;
+}
+
+.lighthouse-beam-group {
+  transform-origin: 1165px 578px;
+  animation: beamSweep 8s ease-in-out infinite alternate;
+}
+
+@keyframes waveSway {
+  0% {
+    transform: translateX(-18px);
+  }
+  100% {
+    transform: translateX(18px);
+  }
+}
+
+@keyframes beamSweep {
+  0% {
+    opacity: 0.22;
+    transform: translate(1165px, 578px) rotate(-6deg);
+  }
+  50% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0.28;
+    transform: translate(1165px, 578px) rotate(6deg);
+  }
 }
 
 .gradient-ball {
@@ -1360,6 +1601,45 @@ input:focus-visible {
   border-color: var(--fg);
 }
 
+.bottom-dock-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.bg-dock {
+  padding: 5px 10px 5px 12px;
+  gap: 6px;
+}
+
+.bg-dock-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--fg-muted);
+  flex-shrink: 0;
+}
+
+.bg-select-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.bg-select-control::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid var(--fg-muted);
+  border-bottom: 1.5px solid var(--fg-muted);
+  transform: rotate(45deg) translateY(-1px);
+  pointer-events: none;
+}
+
 .color-dock {
   display: inline-flex;
   align-items: center;
@@ -1540,7 +1820,7 @@ input:focus-visible {
   .soundscape-select {
     font-size: 0.74rem;
     padding: 5px 18px 5px 6px;
-    max-width: 96px;
+    max-width: 124px;
     text-overflow: ellipsis;
   }
 
@@ -1593,7 +1873,21 @@ input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .gradient-ball,
   .alert-icon,
-  .audio-controls.is-playing:not(.is-muted) .sound-eq span {
+  .audio-controls.is-playing:not(.is-muted) .sound-eq span,
+  .dn-stars circle,
+  .cloud-1,
+  .cloud-2,
+  .cloud-3,
+  .aurora-1,
+  .aurora-2,
+  .aurora-3,
+  .nebula-1,
+  .nebula-2,
+  .shooting-star,
+  .wave-1,
+  .wave-2,
+  .wave-3,
+  .lighthouse-beam-group {
     animation: none;
   }
 

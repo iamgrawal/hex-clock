@@ -8,7 +8,8 @@ String.prototype.pad = function (n, str) {
   return Array(n - String(this).length + 1).join(str || "0") + this;
 };
 
-const STORAGE_KEY = "hexClockState_v1";
+const STORAGE_KEY = "hexClockState_v2";
+const LEGACY_STORAGE_KEY = "hexClockState_v1";
 
 const TIMEZONES = [
   { id: "local", city: "Local Time" },
@@ -81,17 +82,33 @@ function loadState() {
     showMs: true,
     showWorldClocks: true,
     primaryTz: "local",
-    announceInterval: 5,
-    soundscape: "brown",
+    announceInterval: 30,
+    soundscape: "cortisol",
+    bgTheme: "day-night",
     volume: 0.35,
     worldClocks: ["America/New_York", "Europe/London", "Asia/Tokyo"],
     alarms: [],
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
-    return { ...defaults, ...parsed };
+    if (raw) {
+      return { ...defaults, ...JSON.parse(raw) };
+    }
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      return {
+        ...defaults,
+        showRGB: legacy.showRGB ?? defaults.showRGB,
+        use12Hour: legacy.use12Hour ?? defaults.use12Hour,
+        showMs: legacy.showMs ?? defaults.showMs,
+        showWorldClocks: legacy.showWorldClocks ?? defaults.showWorldClocks,
+        primaryTz: legacy.primaryTz ?? defaults.primaryTz,
+        worldClocks: legacy.worldClocks ?? defaults.worldClocks,
+        alarms: legacy.alarms ?? defaults.alarms,
+      };
+    }
+    return defaults;
   } catch {
     return defaults;
   }
@@ -111,8 +128,10 @@ function saveState() {
 let showRGB = state.showRGB;
 let isPlaying = false;
 let audioContext = null;
+let cortisolAudio = null;
 let backgroundAudio = null;
 let isMuted = false;
+let lastWorldSunRenderMinute = -1;
 let announceInterval = state.announceInterval;
 let lastAnnouncedMinute = null;
 let lastDisplayedTime = { hours: -1, minutes: -1, seconds: -1, milliseconds: -1 };
@@ -222,6 +241,9 @@ const ambientEngine = {
   },
 
   stopImmediate() {
+    if (cortisolAudio) {
+      cortisolAudio.pause();
+    }
     if (backgroundAudio) {
       backgroundAudio.pause();
     }
@@ -248,6 +270,16 @@ const ambientEngine = {
   start(type) {
     this.stopImmediate();
     this.activeType = type;
+
+    if (type === "cortisol") {
+      if (cortisolAudio) {
+        cortisolAudio.playbackRate = 1.0;
+        cortisolAudio.muted = isMuted;
+        cortisolAudio.volume = Math.max(0, Math.min(1, state.volume));
+        cortisolAudio.play().catch(() => {});
+      }
+      return;
+    }
 
     if (type === "beats") {
       if (backgroundAudio) {
@@ -380,7 +412,7 @@ const ambientEngine = {
   },
 
   stop() {
-    if (this.activeType === "beats") {
+    if (this.activeType === "beats" || this.activeType === "cortisol") {
       this.stopImmediate();
       return;
     }
@@ -417,6 +449,10 @@ const ambientEngine = {
   },
 
   updateVolume() {
+    if (cortisolAudio) {
+      cortisolAudio.muted = isMuted;
+      cortisolAudio.volume = Math.max(0, Math.min(1, state.volume));
+    }
     if (backgroundAudio) {
       backgroundAudio.muted = isMuted;
       backgroundAudio.volume = Math.max(0, Math.min(1, state.volume * 0.5));
@@ -532,11 +568,18 @@ function speakText(text) {
   window.speechSynthesis.speak(utterance);
 }
 
+function formatSpokenTime(hours, minutes) {
+  const minsPadded = minutes.toString().padStart(2, "0");
+  if (state.use12Hour) {
+    const period = hours >= 12 ? "PM" : "AM";
+    const h12 = hours % 12 === 0 ? 12 : hours % 12;
+    return `${h12}:${minsPadded} ${period}`;
+  }
+  return `${hours.toString().padStart(2, "0")}:${minsPadded}`;
+}
+
 function announceTime(hours, minutes) {
-  const timeString = `${hours.toString().padStart(2, "0")}:${minutes
-    .toString()
-    .padStart(2, "0")}`;
-  speakText(`The time is ${timeString}`);
+  speakText(`The time is ${formatSpokenTime(hours, minutes)}`);
 }
 
 // Timezone helpers
@@ -619,6 +662,331 @@ function getRelativeDayLabel(now, tzId) {
   return "Today";
 }
 
+// Scenic Dynamic Backgrounds
+const DAY_NIGHT_PHASES = {
+  night: {
+    sky: ["#060c1a", "#0f1c34", "#1b2e4c"],
+    lake: ["#112038", "#050b16"],
+    mounts: ["#13233c", "#0c1729", "#050a14"],
+    stars: 0.92,
+    clouds: 0.14,
+    lightTheme: false,
+  },
+  dawn: {
+    sky: ["#1d2549", "#7c4569", "#f4976c"],
+    lake: ["#8f5769", "#1c2038"],
+    mounts: ["#493452", "#2c223c", "#151224"],
+    stars: 0.35,
+    clouds: 0.34,
+    lightTheme: false,
+  },
+  morning: {
+    sky: ["#38bdf8", "#7dd3fc", "#fef08a"],
+    lake: ["#60a5fa", "#1e3a8a"],
+    mounts: ["#4f7fa3", "#2f5778", "#17344d"],
+    stars: 0,
+    clouds: 0.55,
+    lightTheme: true,
+  },
+  midday: {
+    sky: ["#0284c7", "#38bdf8", "#bae6fd"],
+    lake: ["#38bdf8", "#0369a1"],
+    mounts: ["#3b82a6", "#1e5b7a", "#0f384f"],
+    stars: 0,
+    clouds: 0.58,
+    lightTheme: true,
+  },
+  sunset: {
+    sky: ["#2c1d4c", "#b83b5e", "#f08a5d"],
+    lake: ["#9c3d58", "#1b1530"],
+    mounts: ["#552a4c", "#301936", "#170c20"],
+    stars: 0.25,
+    clouds: 0.38,
+    lightTheme: false,
+  },
+  dusk: {
+    sky: ["#0f172a", "#312e81", "#6d28d9"],
+    lake: ["#2e235c", "#0a0e1f"],
+    mounts: ["#251f4d", "#151333", "#09081a"],
+    stars: 0.7,
+    clouds: 0.2,
+    lightTheme: false,
+  },
+};
+
+function getDayPhase(hourFloat) {
+  if (hourFloat >= 5 && hourFloat < 7) return DAY_NIGHT_PHASES.dawn;
+  if (hourFloat >= 7 && hourFloat < 11) return DAY_NIGHT_PHASES.morning;
+  if (hourFloat >= 11 && hourFloat < 16) return DAY_NIGHT_PHASES.midday;
+  if (hourFloat >= 16 && hourFloat < 19) return DAY_NIGHT_PHASES.sunset;
+  if (hourFloat >= 19 && hourFloat < 21) return DAY_NIGHT_PHASES.dusk;
+  return DAY_NIGHT_PHASES.night;
+}
+
+function updateDayNightScene(hours, minutes) {
+  const hourFloat = hours + minutes / 60;
+  const phase = getDayPhase(hourFloat);
+
+  const setAttr = (id, attr, val) => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute(attr, val);
+  };
+
+  setAttr("dnSkyTop", "stop-color", phase.sky[0]);
+  setAttr("dnSkyMid", "stop-color", phase.sky[1]);
+  setAttr("dnSkyBot", "stop-color", phase.sky[2]);
+  setAttr("dnLakeTop", "stop-color", phase.lake[0]);
+  setAttr("dnLakeBot", "stop-color", phase.lake[1]);
+  setAttr("dnMountFar", "fill", phase.mounts[0]);
+  setAttr("dnMountMid", "fill", phase.mounts[1]);
+  setAttr("dnMountNear", "fill", phase.mounts[2]);
+  setAttr("dnPines", "fill", phase.mounts[2]);
+
+  const starsEl = document.getElementById("dnStars");
+  if (starsEl) starsEl.style.opacity = String(phase.stars);
+  const cloudsEl = document.getElementById("dnClouds");
+  if (cloudsEl) cloudsEl.style.opacity = String(phase.clouds);
+
+  // Position Sun along smooth daytime arc (06:00 -> 18:00)
+  const sunGroup = document.getElementById("dnSunGroup");
+  if (sunGroup) {
+    if (hourFloat >= 5.5 && hourFloat <= 18.5) {
+      const t = Math.max(0, Math.min(1, (hourFloat - 6) / 12));
+      const x = 140 + t * 1160;
+      const y = 620 - Math.sin(t * Math.PI) * 440;
+      sunGroup.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+      sunGroup.style.opacity = "1";
+    } else {
+      sunGroup.style.opacity = "0";
+    }
+  }
+
+  // Position Crescent Moon along night arc (18:00 -> 06:00)
+  const moonGroup = document.getElementById("dnMoonGroup");
+  if (moonGroup) {
+    if (hourFloat >= 18.5 || hourFloat < 6) {
+      const nightHours = hourFloat >= 18.5 ? hourFloat - 18.5 : hourFloat + 5.5;
+      const t = Math.max(0, Math.min(1, nightHours / 11.5));
+      const x = 180 + t * 1080;
+      const y = 520 - Math.sin(t * Math.PI) * 350;
+      moonGroup.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+      moonGroup.style.opacity = "0.95";
+    } else {
+      moonGroup.style.opacity = "0";
+    }
+  }
+
+  document.body.classList.toggle("theme-light", phase.lightTheme);
+}
+
+// Simplified equirectangular continent outlines (lon, lat) for live World Sunrise/Sunset map
+const WORLD_CONTINENTS = [
+  // North America
+  [[-168,65],[-140,70],[-95,70],[-60,48],[-80,25],[-98,18],[-105,22],[-124,42],[-135,58]],
+  // Greenland
+  [[-52,60],[-20,72],[-35,82],[-60,76]],
+  // South America
+  [[-80,10],[-60,5],[-35,-8],[-48,-28],[-68,-54],[-76,-42],[-81,-5]],
+  // Europe
+  [[-10,36],[0,44],[10,54],[28,70],[50,62],[38,45],[22,38],[5,42]],
+  // Africa
+  [[-16,15],[10,35],[34,30],[50,12],[40,-18],[20,-34],[10,-5],[-8,5]],
+  // Asia
+  [[42,40],[60,68],[135,70],[168,62],[142,40],[122,22],[104,2],[78,8],[62,25],[38,30]],
+  // Australia
+  [[114,-22],[136,-12],[153,-26],[146,-38],[116,-34]],
+];
+
+const WORLD_CITIES = [
+  { lon: -74, lat: 40.7 },  // New York
+  { lon: -118.2, lat: 34 }, // Los Angeles
+  { lon: -46.6, lat: -23.5 }, // Sao Paulo
+  { lon: -0.1, lat: 51.5 }, // London
+  { lon: 2.3, lat: 48.8 },  // Paris
+  { lon: 31.2, lat: 30.0 }, // Cairo
+  { lon: 55.3, lat: 25.2 }, // Dubai
+  { lon: 72.8, lat: 19.1 }, // Mumbai
+  { lon: 103.8, lat: 1.3 }, // Singapore
+  { lon: 139.7, lat: 35.7 }, // Tokyo
+  { lon: 151.2, lat: -33.8 }, // Sydney
+];
+
+function renderWorldSunMap(now = new Date()) {
+  const canvas = document.getElementById("worldSunCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Day-of-year solar declination & UTC subsolar longitude
+  const startOfYear = Date.UTC(now.getUTCFullYear(), 0, 0);
+  const dayOfYear = Math.floor((now.getTime() - startOfYear) / 86400000);
+  const declRad = (-23.44 * Math.PI / 180) * Math.cos((2 * Math.PI / 365) * (dayOfYear + 10));
+  const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
+  let subsolarLon = (12 - utcHours) * 15;
+  while (subsolarLon > 180) subsolarLon -= 360;
+  while (subsolarLon < -180) subsolarLon += 360;
+  const subsolarLat = (declRad * 180) / Math.PI;
+
+  const lonToX = (lon) => ((lon + 180) / 360) * w;
+  const latToY = (lat) => ((90 - lat) / 180) * h;
+
+  // Base sunlit ocean gradient
+  const dayGrad = ctx.createLinearGradient(0, 0, 0, h);
+  dayGrad.addColorStop(0, "#0c2d4d");
+  dayGrad.addColorStop(0.5, "#154c79");
+  dayGrad.addColorStop(1, "#0b2540");
+  ctx.fillStyle = dayGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle latitude/longitude graticule
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+  ctx.lineWidth = 1;
+  for (let lon = -150; lon <= 150; lon += 30) {
+    const x = lonToX(lon);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const y = latToY(lat);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  // Draw continents
+  ctx.fillStyle = "rgba(186, 230, 253, 0.16)";
+  ctx.strokeStyle = "rgba(224, 242, 254, 0.25)";
+  ctx.lineWidth = 1.2;
+  WORLD_CONTINENTS.forEach((poly) => {
+    ctx.beginPath();
+    poly.forEach(([lon, lat], idx) => {
+      const x = lonToX(lon);
+      const y = latToY(lat);
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  });
+
+  // Compute solar terminator curve across longitudes
+  const terminatorPoints = [];
+  const tanDecl = Math.tan(declRad);
+  const safeTanDecl = Math.abs(tanDecl) < 0.0001 ? 0.0001 : tanDecl;
+  for (let i = 0; i <= 180; i++) {
+    const lon = -180 + i * 2;
+    const hourAngleRad = ((lon - subsolarLon) * Math.PI) / 180;
+    const latRad = Math.atan(-Math.cos(hourAngleRad) / safeTanDecl);
+    const lat = (latRad * 180) / Math.PI;
+    terminatorPoints.push([lonToX(lon), latToY(lat)]);
+  }
+
+  // Shade the night hemisphere
+  const nightIsSouth = declRad >= 0;
+  ctx.save();
+  ctx.beginPath();
+  terminatorPoints.forEach(([x, y], idx) => {
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(w, nightIsSouth ? h : 0);
+  ctx.lineTo(0, nightIsSouth ? h : 0);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(4, 9, 24, 0.72)";
+  ctx.fill();
+
+  // Golden sunrise/sunset twilight ribbon along terminator
+  ctx.beginPath();
+  terminatorPoints.forEach(([x, y], idx) => {
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "rgba(251, 146, 60, 0.42)";
+  ctx.lineWidth = 18;
+  ctx.filter = "blur(10px)";
+  ctx.stroke();
+
+  ctx.filter = "none";
+  ctx.strokeStyle = "rgba(253, 224, 71, 0.55)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  // Glowing subsolar Sun point
+  const sunX = lonToX(subsolarLon);
+  const sunY = latToY(subsolarLat);
+  const sunGrad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, 56);
+  sunGrad.addColorStop(0, "rgba(254, 249, 195, 0.95)");
+  sunGrad.addColorStop(0.3, "rgba(251, 191, 36, 0.42)");
+  sunGrad.addColorStop(1, "rgba(251, 191, 36, 0)");
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 56, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Glowing city lights on the night hemisphere
+  WORLD_CITIES.forEach(({ lon, lat }) => {
+    const latRad = (lat * Math.PI) / 180;
+    const haRad = ((lon - subsolarLon) * Math.PI) / 180;
+    const sinElev =
+      Math.sin(latRad) * Math.sin(declRad) +
+      Math.cos(latRad) * Math.cos(declRad) * Math.cos(haRad);
+    if (sinElev < 0.04) {
+      const cx = lonToX(lon);
+      const cy = latToY(lat);
+      const glow = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, 10);
+      glow.addColorStop(0, "rgba(254, 240, 138, 0.95)");
+      glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+function applyBackgroundTheme(hours, minutes, now = new Date()) {
+  const theme = state.bgTheme || "day-night";
+  const ambientLayer = document.getElementById("ambientLayer");
+  if (ambientLayer) {
+    ambientLayer.classList.toggle("hidden-bg", theme !== "hex");
+  }
+
+  document.querySelectorAll("#scenicLayer .scene").forEach((sceneEl) => {
+    sceneEl.classList.toggle("active", sceneEl.id === `scene-${theme}`);
+  });
+
+  if (theme !== "hex") {
+    document.body.style.backgroundColor = "";
+  }
+
+  if (theme === "day-night") {
+    updateDayNightScene(hours, minutes);
+  } else if (theme === "world-sun") {
+    document.body.classList.remove("theme-light");
+    const currentMin = now.getUTCMinutes();
+    if (lastWorldSunRenderMinute !== currentMin) {
+      renderWorldSunMap(now);
+      lastWorldSunRenderMinute = currentMin;
+    }
+  } else if (theme !== "hex") {
+    document.body.classList.remove("theme-light");
+  }
+}
+
 // Color Explorer & History
 function applyColorToPage(red, green, blue) {
   const hexCode = (
@@ -636,10 +1004,11 @@ function applyColorToPage(red, green, blue) {
     colorSwatch.style.backgroundColor = rgbCode;
   }
 
-  document.body.style.backgroundColor = rgbCode;
-
-  const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
-  document.body.classList.toggle("theme-light", luminance > 0.65);
+  if (state.bgTheme === "hex") {
+    document.body.style.backgroundColor = rgbCode;
+    const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+    document.body.classList.toggle("theme-light", luminance > 0.65);
+  }
 
   return { red, green, blue, hexCode, rgbCode };
 }
@@ -839,6 +1208,9 @@ function updateTime() {
     }
   }
 
+  // Update scenic background theme
+  applyBackgroundTheme(hours, minutes, now);
+
   // Announce time at exact multiples of the interval
   if (
     minutes % announceInterval === 0 &&
@@ -886,11 +1258,12 @@ function checkAlarms(now) {
       renderAlarms();
     }
 
+    const [alarmH, alarmM] = alarm.time.split(":").map((n) => parseInt(n, 10));
     triggerAlert({
       type: "alarm",
       title: alarm.label || "Alarm",
       subtitle: formatAlarmTimeDisplay(alarm.time),
-      speech: `Alarm: ${alarm.label || "Time is up"}. The time is ${alarm.time}.`,
+      speech: `Alarm: ${alarm.label || "Time is up"}. The time is ${formatSpokenTime(alarmH, alarmM)}.`,
       allowSnooze: true,
     });
   });
@@ -1207,6 +1580,11 @@ function switchMode(mode) {
 
 // Background audio & UI toggles
 function initBackgroundAudio() {
+  cortisolAudio = document.getElementById("cortisolAudio") || new Audio("cortisol.mp3");
+  cortisolAudio.loop = true;
+  cortisolAudio.playbackRate = 1.0;
+  cortisolAudio.volume = Math.max(0, Math.min(1, state.volume));
+
   backgroundAudio = document.getElementById("backgroundAudio") || new Audio("beats.webm");
   backgroundAudio.loop = true;
   backgroundAudio.playbackRate = 1.0;
@@ -1254,6 +1632,8 @@ function updateDisplaySettingsUI() {
   document.getElementById("intervalSelect").value = String(announceInterval);
   document.getElementById("soundscapeSelect").value = state.soundscape;
   document.getElementById("volumeSlider").value = String(state.volume);
+  const bgSelect = document.getElementById("bgThemeSelect");
+  if (bgSelect) bgSelect.value = state.bgTheme;
 
   const tzCaption = document.getElementById("primaryTzCaption");
   if (tzCaption) {
@@ -1350,6 +1730,25 @@ document.getElementById("soundscapeSelect").addEventListener("change", function 
     updatePlayButtonUI();
   }
   ambientEngine.start(state.soundscape);
+});
+
+const bgThemeSelect = document.getElementById("bgThemeSelect");
+if (bgThemeSelect) {
+  bgThemeSelect.addEventListener("change", function (e) {
+    state.bgTheme = e.target.value;
+    lastWorldSunRenderMinute = -1;
+    saveState();
+    const now = new Date();
+    const parts = getTimePartsInZone(now, state.primaryTz);
+    applyBackgroundTheme(parts.hours, parts.minutes, now);
+    updateTime();
+  });
+}
+
+window.addEventListener("resize", () => {
+  if (state.bgTheme === "world-sun") {
+    renderWorldSunMap(new Date());
+  }
 });
 
 document.getElementById("speakNow").addEventListener("click", function () {
