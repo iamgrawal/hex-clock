@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Shantell+Sans:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 
@@ -21,219 +21,29 @@
 
   <!-- Dynamic Scenic Backgrounds Layer -->
   <div id="scenicLayer" class="scenic-layer" aria-hidden="true">
-    <!-- 1. Day & Night Illustrated Horizon Clipart -->
+    <!-- 1. Day & Night Realistic Atmospheric Horizon -->
     <div id="scene-day-night" class="scene scene-day-night">
-      <svg class="scene-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice">
-        <defs>
-          <linearGradient id="dnSkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop id="dnSkyTop" offset="0%" stop-color="#0f172a" />
-            <stop id="dnSkyMid" offset="55%" stop-color="#1e293b" />
-            <stop id="dnSkyBot" offset="100%" stop-color="#334155" />
-          </linearGradient>
-          <radialGradient id="dnSunGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95" />
-            <stop offset="45%" stop-color="#fbbf24" stop-opacity="0.45" />
-            <stop offset="100%" stop-color="#f97316" stop-opacity="0" />
-          </radialGradient>
-          <radialGradient id="dnMoonGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.85" />
-            <stop offset="45%" stop-color="#93c5fd" stop-opacity="0.28" />
-            <stop offset="100%" stop-color="#3b82f6" stop-opacity="0" />
-          </radialGradient>
-          <linearGradient id="dnLakeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop id="dnLakeTop" offset="0%" stop-color="#1e293b" stop-opacity="0.85" />
-            <stop id="dnLakeBot" offset="100%" stop-color="#0b1120" stop-opacity="0.98" />
-          </linearGradient>
-        </defs>
-
-        <rect width="1440" height="900" fill="url(#dnSkyGrad)" />
-
-        <!-- Twinkling stars -->
-        <g id="dnStars" class="dn-stars">
-          <circle cx="120" cy="110" r="1.6" />
-          <circle cx="260" cy="70" r="1.2" />
-          <circle cx="380" cy="155" r="2" />
-          <circle cx="520" cy="85" r="1.4" />
-          <circle cx="660" cy="130" r="1.8" />
-          <circle cx="790" cy="68" r="1.3" />
-          <circle cx="910" cy="145" r="2.1" />
-          <circle cx="1060" cy="92" r="1.5" />
-          <circle cx="1190" cy="160" r="1.8" />
-          <circle cx="1320" cy="105" r="1.4" />
-          <circle cx="180" cy="230" r="1.3" />
-          <circle cx="450" cy="240" r="1.5" />
-          <circle cx="740" cy="210" r="1.2" />
-          <circle cx="1010" cy="225" r="1.7" />
-          <circle cx="1270" cy="235" r="1.3" />
-        </g>
-
-        <!-- Sun clipart -->
-        <g id="dnSunGroup" transform="translate(720, 260)">
-          <circle cx="0" cy="0" r="120" fill="url(#dnSunGlow)" />
-          <circle cx="0" cy="0" r="40" fill="#fef9c3" />
-        </g>
-
-        <!-- Crescent Moon clipart -->
-        <g id="dnMoonGroup" transform="translate(1080, 190)">
-          <circle cx="0" cy="0" r="95" fill="url(#dnMoonGlow)" />
-          <path d="M12,-32 A34,34 0 1,0 12,32 A26,26 0 1,1 12,-32 Z" fill="#f8fafc" />
-        </g>
-
-        <!-- Soft drifting clouds -->
-        <g id="dnClouds" class="dn-clouds">
-          <g class="cloud cloud-1">
-            <g transform="translate(220, 210)">
-              <ellipse cx="0" cy="0" rx="74" ry="24" />
-              <ellipse cx="-35" cy="6" rx="46" ry="18" />
-              <ellipse cx="42" cy="8" rx="52" ry="19" />
-            </g>
-          </g>
-          <g class="cloud cloud-2">
-            <g transform="translate(1020, 175)">
-              <ellipse cx="0" cy="0" rx="88" ry="26" />
-              <ellipse cx="-44" cy="8" rx="52" ry="20" />
-              <ellipse cx="48" cy="7" rx="56" ry="21" />
-            </g>
-          </g>
-          <g class="cloud cloud-3">
-            <g transform="translate(600, 270)">
-              <ellipse cx="0" cy="0" rx="64" ry="19" />
-              <ellipse cx="32" cy="6" rx="42" ry="15" />
-            </g>
-          </g>
-        </g>
-
-        <!-- Layered Mountain Range Clipart -->
-        <path id="dnMountFar" d="M0,690 L160,550 L310,635 L490,515 L670,625 L860,500 L1050,615 L1240,530 L1440,635 L1440,900 L0,900 Z" fill="#1e293b" opacity="0.65" />
-        <path id="dnMountMid" d="M0,730 L120,645 L280,715 L440,605 L630,715 L810,620 L990,705 L1180,610 L1340,695 L1440,665 L1440,900 L0,900 Z" fill="#0f172a" opacity="0.82" />
-
-        <!-- Calm Lake Band -->
-        <rect x="0" y="750" width="1440" height="150" fill="url(#dnLakeGrad)" />
-
-        <!-- Foreground Pine Hills Clipart -->
-        <path id="dnMountNear" d="M0,765 Q240,715 480,765 T960,760 T1440,750 L1440,900 L0,900 Z" fill="#090d16" />
-        <g id="dnPines" fill="#090d16">
-          <polygon points="85,758 102,695 119,758" />
-          <polygon points="122,764 136,712 150,764" />
-          <polygon points="160,760 180,688 200,760" />
-          <polygon points="1235,756 1255,686 1275,756" />
-          <polygon points="1282,762 1298,705 1314,762" />
-          <polygon points="1330,756 1352,680 1374,756" />
-        </g>
-      </svg>
+      <canvas id="dayNightCanvas" class="scene-canvas"></canvas>
     </div>
 
-    <!-- 2. World Sunrise & Sunset Live Solar Terminator -->
+    <!-- 2. World Sunrise & Sunset Live Solar Terminator (Natural Earth 110m) -->
     <div id="scene-world-sun" class="scene scene-world-sun">
-      <canvas id="worldSunCanvas" class="world-sun-canvas"></canvas>
+      <canvas id="worldSunCanvas" class="scene-canvas"></canvas>
     </div>
 
-    <!-- 3. Northern Lights (Aurora Borealis) -->
+    <!-- 3. Location-Aware Northern / Southern Lights (Aurora) -->
     <div id="scene-aurora" class="scene scene-aurora">
-      <div class="aurora-curtain aurora-1"></div>
-      <div class="aurora-curtain aurora-2"></div>
-      <div class="aurora-curtain aurora-3"></div>
-      <svg class="scene-svg aurora-horizon" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice">
-        <g class="dn-stars" opacity="0.85">
-          <circle cx="140" cy="95" r="1.6" />
-          <circle cx="310" cy="145" r="1.4" />
-          <circle cx="490" cy="80" r="1.9" />
-          <circle cx="670" cy="120" r="1.3" />
-          <circle cx="840" cy="70" r="2" />
-          <circle cx="1020" cy="135" r="1.5" />
-          <circle cx="1210" cy="90" r="1.7" />
-          <circle cx="1360" cy="150" r="1.4" />
-        </g>
-        <path d="M0,740 L180,620 L340,700 L540,590 L740,695 L940,575 L1140,685 L1310,605 L1440,690 L1440,900 L0,900 Z" fill="#06121a" opacity="0.8" />
-        <path d="M0,785 L210,705 L420,775 L640,690 L860,775 L1080,695 L1290,765 L1440,720 L1440,900 L0,900 Z" fill="#040b11" />
-      </svg>
+      <canvas id="auroraCanvas" class="scene-canvas"></canvas>
     </div>
 
-    <!-- 4. Deep Space Cosmic Nebula -->
+    <!-- 4. Location-Aware Sidereal Cosmic Sky -->
     <div id="scene-cosmic" class="scene scene-cosmic">
-      <div class="nebula nebula-1"></div>
-      <div class="nebula nebula-2"></div>
-      <div class="shooting-star"></div>
-      <svg class="scene-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
-        <g class="dn-stars" opacity="0.9">
-          <circle cx="95" cy="120" r="1.5" />
-          <circle cx="240" cy="240" r="1.2" />
-          <circle cx="390" cy="95" r="2" />
-          <circle cx="510" cy="310" r="1.3" />
-          <circle cx="640" cy="145" r="1.7" />
-          <circle cx="780" cy="260" r="1.2" />
-          <circle cx="920" cy="110" r="1.8" />
-          <circle cx="1070" cy="295" r="1.4" />
-          <circle cx="1220" cy="175" r="1.6" />
-          <circle cx="1350" cy="360" r="1.3" />
-          <circle cx="180" cy="640" r="1.6" />
-          <circle cx="460" cy="720" r="1.4" />
-          <circle cx="880" cy="680" r="1.9" />
-          <circle cx="1260" cy="710" r="1.5" />
-        </g>
-        <!-- Ringed Planet Clipart -->
-        <g transform="translate(1160, 210) rotate(-18)" opacity="0.72">
-          <defs>
-            <linearGradient id="planetGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#c084fc" />
-              <stop offset="100%" stop-color="#312e81" />
-            </linearGradient>
-          </defs>
-          <ellipse cx="0" cy="0" rx="115" ry="26" fill="none" stroke="#e9d5ff" stroke-width="5" opacity="0.35" />
-          <circle cx="0" cy="0" r="52" fill="url(#planetGrad)" />
-          <path d="M-112,5 A115,26 0 0,0 112,5" fill="none" stroke="#f5d0fe" stroke-width="6" opacity="0.6" />
-        </g>
-      </svg>
+      <canvas id="cosmicCanvas" class="scene-canvas"></canvas>
     </div>
 
-    <!-- 5. Moonlit Ocean & Lighthouse Clipart -->
+    <!-- 5. Zen Ocean — Interactive Lighthouse Hill (StableBar) -->
     <div id="scene-zen-ocean" class="scene scene-zen-ocean">
-      <svg class="scene-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice">
-        <defs>
-          <linearGradient id="oceanSky" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#071326" />
-            <stop offset="62%" stop-color="#132a4a" />
-            <stop offset="100%" stop-color="#1e3a5f" />
-          </linearGradient>
-          <linearGradient id="lighthouseBeam" x1="0%" y1="50%" x2="100%" y2="50%">
-            <stop offset="0%" stop-color="#fef08a" stop-opacity="0.45" />
-            <stop offset="100%" stop-color="#fef08a" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-        <rect width="1440" height="900" fill="url(#oceanSky)" />
-        <g class="dn-stars" opacity="0.75">
-          <circle cx="170" cy="120" r="1.5" />
-          <circle cx="380" cy="90" r="1.3" />
-          <circle cx="610" cy="145" r="1.7" />
-          <circle cx="960" cy="100" r="1.4" />
-          <circle cx="1180" cy="150" r="1.8" />
-        </g>
-        <!-- Full Moon & Reflection -->
-        <circle cx="720" cy="240" r="88" fill="#bae6fd" opacity="0.14" />
-        <circle cx="720" cy="240" r="36" fill="#f0f9ff" opacity="0.92" />
-        <!-- Sweeping Lighthouse Beam -->
-        <g class="lighthouse-beam-group" transform="translate(1165, 578)">
-          <polygon points="0,0 -520,-75 -520,55" fill="url(#lighthouseBeam)" />
-        </g>
-        <!-- Ocean Waves -->
-        <path class="wave wave-1" d="M0,695 Q180,670 360,695 T720,695 T1080,695 T1440,695 L1440,900 L0,900 Z" fill="#0d223d" />
-        <path class="wave wave-2" d="M0,745 Q180,722 360,745 T720,745 T1080,745 T1440,745 L1440,900 L0,900 Z" fill="#09192e" />
-        <path class="wave wave-3" d="M0,805 Q180,786 360,805 T720,805 T1080,805 T1440,805 L1440,900 L0,900 Z" fill="#061120" />
-        <!-- Moon Shimmer on Water -->
-        <g fill="#bae6fd" opacity="0.28">
-          <rect x="695" y="712" width="50" height="4" rx="2" />
-          <rect x="682" y="732" width="76" height="4" rx="2" />
-          <rect x="690" y="758" width="60" height="3.5" rx="2" />
-          <rect x="700" y="788" width="40" height="3" rx="1.5" />
-        </g>
-        <!-- Headland & Lighthouse Clipart -->
-        <path d="M1070,730 Q1145,672 1235,688 L1440,725 L1440,900 L1035,900 Z" fill="#050b14" />
-        <g transform="translate(1152, 570)">
-          <polygon points="4,125 10,18 20,18 26,125" fill="#0c1624" />
-          <rect x="8" y="8" width="14" height="12" rx="2" fill="#fef08a" opacity="0.9" />
-          <polygon points="6,8 15,-2 24,8" fill="#0c1624" />
-        </g>
-      </svg>
+      <div id="zenOceanHost" class="zen-ocean-host"></div>
     </div>
   </div>
 
@@ -521,8 +331,19 @@
       </section>
     </main>
 
-    <!-- Bottom Color Explorer Dock -->
+    <!-- Bottom Color Explorer & Scene Dock -->
     <footer class="bottom-dock">
+      <div id="sceneLocationBadge" class="scene-location-badge hidden" aria-live="polite"></div>
+
+      <!-- Interactive StableBar Zen Ocean Controls -->
+      <div id="zenInteractiveBar" class="zen-interactive-bar hidden" role="group" aria-label="Zen Ocean interactions">
+        <button id="zenDropSheepBtn" type="button" class="zen-chip-btn">Drop a sheep</button>
+        <button id="zenDropDuckBtn" type="button" class="zen-chip-btn">Drop a duck</button>
+        <button id="zenToggleNightBtn" type="button" class="zen-chip-btn" aria-pressed="false">Night</button>
+        <button id="zenPlayBallBtn" type="button" class="zen-chip-btn">Play ball</button>
+        <span class="zen-hint">Move pointer to steer light · Click hill or sea</span>
+      </div>
+
       <div id="colorHistoryStrip" class="color-history-strip" aria-label="Recent color history"></div>
 
       <div class="bottom-dock-row">
@@ -581,6 +402,9 @@
   <audio id="backgroundAudio" loop preload="none">
     <source src="beats.webm" type="audio/webm">
   </audio>
+  <script src="world-data.js"></script>
+  <script src="lighthouse-scene.js"></script>
+  <script src="scenes.js"></script>
   <script src="script.js"></script>
   <script type="module">
     // Import the functions you need from the SDKs you need
