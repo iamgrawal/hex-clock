@@ -7,6 +7,8 @@
   const DB_NAME = "hex-clock";
   const DB_VERSION = 1;
   const STORE = "kv";
+  /* WebKit can leave indexedDB.open() pending forever; never let that block startup. */
+  const OPEN_TIMEOUT_MS = 2500;
 
   let dbPromise = null;
   const memoryFallback = new Map();
@@ -18,7 +20,10 @@
         reject(new Error("IndexedDB unavailable"));
         return;
       }
+      const timer = setTimeout(() => reject(new Error("IndexedDB open timed out")), OPEN_TIMEOUT_MS);
       const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.addEventListener("success", () => clearTimeout(timer));
+      request.addEventListener("error", () => clearTimeout(timer));
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(STORE)) {
           request.result.createObjectStore(STORE);

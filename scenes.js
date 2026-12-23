@@ -609,8 +609,16 @@
       while (subsolarLon < -180) subsolarLon += 360;
       const subsolarLat = (declRad * 180) / Math.PI;
 
-      const lonToX = (lon) => ((lon + 180) / 360) * w;
-      const latToY = (lat) => ((90 - lat) / 180) * h;
+      // Keep the map's true 2:1 shape: scale it to cover the viewport, centre it on the
+      // selected location, and wrap it horizontally so no edge ever shows.
+      const mapW = Math.max(w, h * 2);
+      const mapH = mapW / 2;
+      const coords = getCoordsForTimezone(info.primaryTz);
+      const lonToX = (lon) => ((lon + 180) / 360) * mapW;
+      const latToY = (lat) => ((90 - lat) / 180) * mapH;
+      const offsetY = clamp(h / 2 - latToY(coords.lat), h - mapH, 0);
+      const centredX = w / 2 - lonToX(coords.lon);
+      const offsetX = (((centredX % mapW) + mapW) % mapW) - mapW;
 
       // 1. Deep Oceanic Bathymetry Gradient
       const oceanGrad = ctx.createLinearGradient(0, 0, 0, h);
@@ -619,6 +627,74 @@
       oceanGrad.addColorStop(1, "#07192f");
       ctx.fillStyle = oceanGrad;
       ctx.fillRect(0, 0, w, h);
+
+      for (const c of this.cloudWisps) {
+        c.lon += c.speed * dt;
+        if (c.lon > 195) c.lon = -195;
+      }
+
+      for (let copyX = offsetX; copyX < w; copyX += mapW) {
+        ctx.save();
+        ctx.translate(copyX, offsetY);
+        this.drawWorld(ctx, t, { mapW, mapH, lonToX, latToY, declRad, subsolarLon, subsolarLat });
+        ctx.restore();
+      }
+
+      // 8. Active Primary Timezone Location Pulse Beacon + City Tag (viewport space)
+      let locX = offsetX + lonToX(coords.lon);
+      if (locX < 0) locX += mapW;
+      const locY = offsetY + latToY(coords.lat);
+      const ringProgress = (t * 0.55) % 1;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - ringProgress) * 0.85})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(locX, locY, 4 + ringProgress * 22, 0, TAU);
+      ctx.stroke();
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(locX, locY, 3.6, 0, TAU);
+      ctx.fill();
+
+      ctx.save();
+      ctx.font = "600 10px 'Inter', sans-serif";
+      const labelText = coords.city.toUpperCase();
+      const labelW = ctx.measureText(labelText).width;
+      const lx = locX + 10 + labelW > w - 12 ? locX - labelW - 14 : locX + 10;
+      const ly = Math.max(18, Math.min(h - 16, locY + 3));
+      ctx.fillStyle = "rgba(8, 15, 32, 0.58)";
+      ctx.beginPath();
+      ctx.roundRect(lx - 5, ly - 10, labelW + 10, 15, 7);
+      ctx.fill();
+      ctx.fillStyle = "rgba(224, 242, 254, 0.9)";
+      ctx.fillText(labelText, lx, ly);
+      ctx.restore();
+
+      return { isLightTheme: false };
+    }
+
+    /** Land outlines as one cached path per map size (Natural Earth 110m). */
+    getLandPath(mapW, lonToX, latToY) {
+      if (this.landPath && this.landPathW === mapW) return this.landPath;
+      const path = new Path2D();
+      for (const ring of window.WORLD_LAND_POLYGONS || []) {
+        for (let i = 0; i < ring.length; i++) {
+          const x = lonToX(ring[i][0]);
+          const y = latToY(ring[i][1]);
+          if (i === 0) path.moveTo(x, y);
+          else path.lineTo(x, y);
+        }
+        path.closePath();
+      }
+      this.landPath = path;
+      this.landPathW = mapW;
+      return path;
+    }
+
+    /** One full copy of the world, drawn in map space (0..mapW × 0..mapH). */
+    drawWorld(ctx, t, { mapW, mapH, lonToX, latToY, declRad, subsolarLon, subsolarLat }) {
+      const w = mapW;
+      const h = mapH;
 
       // Subtle latitude / longitude graticule
       ctx.strokeStyle = "rgba(186, 230, 253, 0.06)";
@@ -639,29 +715,16 @@
       }
 
       // 2. Accurate Natural Earth 110m Landmasses
-      const polygons = window.WORLD_LAND_POLYGONS || [];
+      const landPath = this.getLandPath(mapW, lonToX, latToY);
       ctx.fillStyle = "rgba(148, 210, 189, 0.24)";
       ctx.strokeStyle = "rgba(186, 230, 253, 0.42)";
       ctx.lineWidth = 0.9;
       ctx.lineJoin = "round";
-
-      for (const ring of polygons) {
-        ctx.beginPath();
-        for (let i = 0; i < ring.length; i++) {
-          const x = lonToX(ring[i][0]);
-          const y = latToY(ring[i][1]);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
+      ctx.fill(landPath);
+      ctx.stroke(landPath);
 
       // 3. Drifting Atmospheric Weather / Cloud Wisps
       for (const c of this.cloudWisps) {
-        c.lon += c.speed * dt;
-        if (c.lon > 195) c.lon = -195;
         const cx = lonToX(c.lon);
         const cy = latToY(c.lat);
         const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, c.rx);
@@ -771,38 +834,6 @@
           ctx.fill();
         }
       });
-
-      // 8. Active Primary Timezone Location Pulse Beacon + City Tag
-      const coords = getCoordsForTimezone(info.primaryTz);
-      const locX = lonToX(coords.lon);
-      const locY = latToY(coords.lat);
-      const ringProgress = (t * 0.55) % 1;
-      ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - ringProgress) * 0.85})`;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(locX, locY, 4 + ringProgress * 22, 0, TAU);
-      ctx.stroke();
-
-      ctx.fillStyle = "#38bdf8";
-      ctx.beginPath();
-      ctx.arc(locX, locY, 3.6, 0, TAU);
-      ctx.fill();
-
-      ctx.save();
-      ctx.font = "600 10px 'Inter', sans-serif";
-      const labelText = coords.city.toUpperCase();
-      const labelW = ctx.measureText(labelText).width;
-      const lx = locX + 10 + labelW > w - 12 ? locX - labelW - 14 : locX + 10;
-      const ly = Math.max(18, Math.min(h - 16, locY + 3));
-      ctx.fillStyle = "rgba(8, 15, 32, 0.58)";
-      ctx.beginPath();
-      ctx.roundRect(lx - 5, ly - 10, labelW + 10, 15, 7);
-      ctx.fill();
-      ctx.fillStyle = "rgba(224, 242, 254, 0.9)";
-      ctx.fillText(labelText, lx, ly);
-      ctx.restore();
-
-      return { isLightTheme: false };
     }
   }
 
@@ -1639,6 +1670,7 @@
       });
 
       document.body.classList.toggle("scene-zen-ocean-active", this.activeTheme === "zen-ocean");
+      document.body.classList.toggle("scene-hex-active", this.activeTheme === "hex");
 
       if (this.zenBarEl) {
         this.zenBarEl.classList.toggle("hidden", this.activeTheme !== "zen-ocean");

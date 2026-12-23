@@ -9,10 +9,11 @@
  *   served from cache, including the HTTP Range requests <audio> makes.
  */
 
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL_CACHE = `hex-clock-shell-${VERSION}`;
 const RUNTIME_CACHE = `hex-clock-runtime-${VERSION}`;
-const MEDIA_CACHE = `hex-clock-media-${VERSION}`;
+/* Fixed name: the audio files never change, so app updates keep the ~100 MB download. */
+const MEDIA_CACHE = "hex-clock-media-v2";
 const ACTIVE_CACHES = [SHELL_CACHE, RUNTIME_CACHE, MEDIA_CACHE];
 
 const NETWORK_TIMEOUT_MS = 3000;
@@ -148,17 +149,27 @@ async function staleWhileRevalidate(event, request) {
   return network;
 }
 
+/**
+ * Online, media streams straight from the network: Safari's media stack is
+ * unreliable with Range responses synthesised by a service worker. The cached
+ * copy (downloaded once in the background) is only used when offline.
+ */
 async function serveMedia(event, path) {
   const cache = await caches.open(MEDIA_CACHE);
-  const cached = await cache.match(path);
-  const range = event.request.headers.get("range");
-
-  if (cached) {
+  try {
+    const response = await fetch(event.request);
+    if (response.ok) {
+      event.waitUntil(
+        cache.match(path).then((cached) => (cached ? undefined : downloadMedia(cache, path)))
+      );
+    }
+    return response;
+  } catch (error) {
+    const cached = await cache.match(path);
+    if (!cached) throw error;
+    const range = event.request.headers.get("range");
     return range ? sliceResponse(cached, range) : cached;
   }
-
-  event.waitUntil(downloadMedia(cache, path));
-  return fetch(event.request);
 }
 
 /** Fetch the full file once in the background so later plays work offline. */

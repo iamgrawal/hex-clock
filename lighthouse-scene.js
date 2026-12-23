@@ -1943,7 +1943,7 @@ class Scene {
   placeBox() {
     const g = this.g, u = g.u, W = g.W, b = this.box, T = g.lh, ck = g.cot;
     b.v = `${this.layoutV}|${this.fontsV}`;
-    b.size = Math.max(13, 17 * u); b.tw = textW(this, 'a sheep (in a box)', b.size);
+    b.size = heroLabelSize(g); b.tw = textW(this, 'a sheep (in a box)', b.size);
     // where its label mustn't go: the bar, the notes (a guess; the DOM has the last word), the key, the
     // lighthouse and its label, the cottage
     const noteX = W < 1024 ? W * 0.05 + Math.min(W * 0.58, 620) + 16 : g.note.x1 + 4;
@@ -3901,10 +3901,14 @@ function arrow(c, pts, w, sd) {
   ribbon(c, [[x1 + Math.cos(a + 2.6) * h, y1 + Math.sin(a + 2.6) * h], [x1, y1], [x1 + Math.cos(a - 2.5) * h, y1 + Math.sin(a - 2.5) * h]], w, sd + 1, { tin: 2, tout: 2, w0: 0.6, w1: 0.6 });
   c.fill();
 }
+// the hero labels' type size: smaller on phones/portrait, where the hill has less room
+function heroLabelSize(g) {
+  return g.portrait ? Math.max(10.5, 12.5 * g.u) : Math.max(13, 17 * g.u);
+}
 function drawLabels(s, c) {
   const g = s.g, u = g.u, P = s.P, T = g.lh, night = smooth(0.5, 0.7, s.d);
   const col = rgba(mix(P.ink, P.paper, night), s.pres.hero);
-  const size = Math.max(13, 17 * u);
+  const size = heroLabelSize(g);
   c.fillStyle = col;
   if (g.portrait) {
     // the lighthouse, from the left of its lamp
@@ -4196,7 +4200,8 @@ function drawDoodles(s, c) {
       c.restore(); continue;
     }
     const munch = d.kind === 'munch', dir = d.align === 'right' ? -1 : 1;
-    const size = munch ? Math.max(11, 12 * u + 2.5) : Math.max(d.kind === 'pok' ? 12 : 13.5, (d.kind === 'pok' ? 12 : d.kind === 'boink' ? 16 : 15) * u + 4);
+    const fullSize = munch ? Math.max(11, 12 * u + 2.5) : Math.max(d.kind === 'pok' ? 12 : 13.5, (d.kind === 'pok' ? 12 : d.kind === 'boink' ? 16 : 15) * u + 4);
+    const size = s.g.portrait ? Math.max(10, fullSize * 0.78) : fullSize;
     const shake = d.kind === 'hehe' && !rm ? (Math.floor(a * 9) % 2 ? -1 : 1) * 1.3 * u : 0;
     c.translate(d.x, d.y - (rm ? 0 : a * (d.kind === 'plop' ? 12 : munch ? 7 : 8) * u) + shake); c.scale(k, k);
     const text = d.text || (d.kind === 'boink' ? 'boink!' : d.kind);

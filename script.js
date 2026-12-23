@@ -1598,7 +1598,10 @@ function initBackgroundAudio() {
   backgroundAudio.volume = Math.max(0, Math.min(1, state.volume * 0.5));
 }
 
-const USER_GESTURE_EVENTS = ["pointerdown", "keydown", "touchend"];
+/* Only these grant the "user activation" browsers need to start audio;
+   iOS Safari ignores pointerdown/touchstart for media playback. */
+const USER_GESTURE_EVENTS = ["touchend", "click", "keydown"];
+let isAwaitingAutoplayGesture = false;
 
 /**
  * Autoplay the saved soundscape (Cortisol Calm by default). Browsers block
@@ -1617,12 +1620,32 @@ async function autoplayAmbient() {
   }
   if (isPlaying) return;
   ambientEngine.stopImmediate();
+  if (isAwaitingAutoplayGesture) return;
+  isAwaitingAutoplayGesture = true;
 
-  const startOnGesture = (event) => {
+  const stopListening = () => {
+    isAwaitingAutoplayGesture = false;
     USER_GESTURE_EVENTS.forEach((evt) => document.removeEventListener(evt, startOnGesture, true));
-    if (isPlaying) return;
-    if (event.target instanceof Element && event.target.closest("#audioControlsPill")) return;
-    autoplayAmbient();
+  };
+  let attemptInFlight = false;
+  const startOnGesture = (event) => {
+    if (isPlaying || (event.target instanceof Element && event.target.closest("#audioControlsPill"))) {
+      stopListening();
+      return;
+    }
+    if (attemptInFlight) return;
+    attemptInFlight = true;
+    ambientEngine.start(state.soundscape).then((started) => {
+      attemptInFlight = false;
+      if (isPlaying) return;
+      if (started) {
+        stopListening();
+        isPlaying = true;
+        updatePlayButtonUI();
+      } else {
+        ambientEngine.stopImmediate();
+      }
+    });
   };
   USER_GESTURE_EVENTS.forEach((evt) => document.addEventListener(evt, startOnGesture, true));
 }
@@ -1910,6 +1933,18 @@ async function initialize() {
 // Event Listeners
 document.addEventListener("DOMContentLoaded", initialize);
 
+/* Safari (especially on iOS) can restore a page from the back/forward cache
+   instead of reloading it: pick a fresh scene and re-arm audio then too. */
+window.addEventListener("pageshow", (e) => {
+  if (!e.persisted || !isStateLoaded) return;
+  state.bgTheme = pickRandomScene();
+  applyBackgroundTheme();
+  updateDisplaySettingsUI();
+  isPlaying = false;
+  updatePlayButtonUI();
+  autoplayAmbient();
+});
+
 document.getElementById("togglePlay").addEventListener("click", function () {
   isPlaying = !isPlaying;
   updatePlayButtonUI();
@@ -2012,6 +2047,124 @@ document.querySelectorAll("[data-interval-select]").forEach((select) => {
 document.querySelectorAll(".mode-btn").forEach((btn) => {
   btn.addEventListener("click", () => switchMode(btn.dataset.mode));
 });
+
+// Compact mobile navbar: each side shows one button; its other controls open as a tray
+const compactNavQuery = window.matchMedia("(max-width: 600px)");
+const audioControlsPill = document.getElementById("audioControlsPill");
+const utilityControlsPill = document.getElementById("utilityControlsPill");
+const utilityToggleBtn = document.getElementById("utilityToggleBtn");
+
+function setAudioTrayOpen(open) {
+  audioControlsPill.classList.toggle("tray-open", open);
+}
+
+function setUtilityTrayOpen(open) {
+  utilityControlsPill.classList.toggle("tray-open", open);
+  utilityToggleBtn.setAttribute("aria-expanded", String(open));
+  if (!open) {
+    settingsPopover.classList.add("hidden");
+    settingsBtn.setAttribute("aria-expanded", "false");
+  }
+}
+
+document.getElementById("togglePlay").addEventListener("click", () => {
+  if (compactNavQuery.matches) {
+    setAudioTrayOpen(true);
+    setUtilityTrayOpen(false);
+  }
+});
+
+utilityToggleBtn.addEventListener("click", () => {
+  const willOpen = !utilityControlsPill.classList.contains("tray-open");
+  setUtilityTrayOpen(willOpen);
+  if (willOpen) setAudioTrayOpen(false);
+});
+
+compactNavQuery.addEventListener("change", () => {
+  setAudioTrayOpen(false);
+  setUtilityTrayOpen(false);
+});
+
+document.addEventListener("click", (e) => {
+  if (!(e.target instanceof Node)) return;
+  if (!audioControlsPill.contains(e.target)) setAudioTrayOpen(false);
+  if (!utilityControlsPill.contains(e.target)) setUtilityTrayOpen(false);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  setAudioTrayOpen(false);
+  setUtilityTrayOpen(false);
+});
+
+// Show focus rings for keyboard navigation only, not after taps and clicks
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key === "Tab" || e.key.startsWith("Arrow")) document.body.classList.add("keyboard-nav");
+  },
+  true
+);
+document.addEventListener("pointerdown", () => document.body.classList.remove("keyboard-nav"), true);
+
+// Install App: Chrome/Edge/Android expose an install prompt; iOS Safari needs Share → Add to Home Screen
+const installAppBtn = document.getElementById("installAppBtn");
+const installHelp = document.getElementById("installHelp");
+let deferredInstallPrompt = null;
+
+function isRunningInstalled() {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: fullscreen)").matches ||
+    navigator.standalone === true
+  );
+}
+
+function isIosSafari() {
+  const ua = navigator.userAgent;
+  const isIos = /iP(hone|ad|od)/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
+  return isIos && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+}
+
+function updateInstallButton() {
+  const canInstall = !isRunningInstalled() && (deferredInstallPrompt !== null || isIosSafari());
+  installAppBtn.classList.toggle("hidden", !canInstall);
+  if (!canInstall) setInstallHelpOpen(false);
+}
+
+function setInstallHelpOpen(open) {
+  installHelp.classList.toggle("hidden", !open);
+  installAppBtn.setAttribute("aria-expanded", String(open));
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallButton();
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  updateInstallButton();
+});
+
+installAppBtn.addEventListener("click", async (e) => {
+  e.stopPropagation();
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    promptEvent.prompt();
+    await promptEvent.userChoice.catch(() => undefined);
+    updateInstallButton();
+    return;
+  }
+  setInstallHelpOpen(installHelp.classList.contains("hidden"));
+});
+
+installHelp.addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", () => setInstallHelpOpen(false));
+
+updateInstallButton();
 
 // Display Settings Popover
 const settingsBtn = document.getElementById("settingsBtn");

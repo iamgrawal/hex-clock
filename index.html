@@ -89,6 +89,7 @@
           </svg>
         </button>
 
+        <div id="audioExtras" class="pill-extras audio-extras">
         <button id="toggleMute" class="control-btn" type="button" aria-label="Toggle mute" aria-pressed="false" title="Mute / Unmute">
           <svg class="volume-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none" />
@@ -123,6 +124,7 @@
             <option value="beats">Original Beats</option>
           </select>
         </div>
+        </div>
       </div>
 
       <!-- Center Mode Switcher -->
@@ -140,7 +142,17 @@
       </nav>
 
       <!-- Speech, Display Settings & Zen Mode -->
-      <div class="control-pill utility-controls">
+      <div id="utilityControlsPill" class="control-pill utility-controls">
+        <button id="utilityToggleBtn" class="control-btn pill-extras-toggle" type="button" aria-label="More controls" aria-expanded="false" aria-controls="utilityExtras" title="More controls">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+            <circle cx="9" cy="7" r="2.2" fill="currentColor" />
+            <circle cx="15" cy="17" r="2.2" fill="currentColor" />
+          </svg>
+        </button>
+
+        <div id="utilityExtras" class="pill-extras utility-extras">
         <button id="speakNow" class="control-btn speak-btn" type="button" aria-label="Speak current time" title="Speak time now">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 6v12" />
@@ -195,15 +207,6 @@
                 <span class="switch-slider"></span>
               </label>
             </div>
-            <div class="popover-row mobile-only">
-              <label for="intervalSelectMobile" class="popover-label">Speak time every</label>
-              <select id="intervalSelectMobile" class="popover-select popover-select-compact" data-interval-select>
-                <option value="5">5m</option>
-                <option value="15">15m</option>
-                <option value="30">30m</option>
-                <option value="60">60m</option>
-              </select>
-            </div>
             <div class="popover-row popover-col">
               <label for="primaryTzSelect" class="popover-label">Primary timezone</label>
               <select id="primaryTzSelect" class="popover-select"></select>
@@ -225,6 +228,7 @@
             <line x1="3" y1="21" x2="10" y2="14" />
           </svg>
         </button>
+        </div>
       </div>
     </header>
 
@@ -367,10 +371,10 @@
 
       <!-- Interactive StableBar Zen Ocean Controls -->
       <div id="zenInteractiveBar" class="zen-interactive-bar hidden" role="group" aria-label="Zen Ocean interactions">
-        <button id="zenDropSheepBtn" type="button" class="zen-chip-btn">Drop a sheep</button>
-        <button id="zenDropDuckBtn" type="button" class="zen-chip-btn">Drop a duck</button>
+        <button id="zenDropSheepBtn" type="button" class="zen-chip-btn" aria-label="Drop a sheep"><span class="zen-chip-long">Drop a </span>sheep</button>
+        <button id="zenDropDuckBtn" type="button" class="zen-chip-btn" aria-label="Drop a duck"><span class="zen-chip-long">Drop a </span>duck</button>
         <button id="zenToggleNightBtn" type="button" class="zen-chip-btn" aria-pressed="false">Night</button>
-        <button id="zenPlayBallBtn" type="button" class="zen-chip-btn">Play ball</button>
+        <button id="zenPlayBallBtn" type="button" class="zen-chip-btn" aria-label="Play ball"><span class="zen-chip-long">Play </span>ball</button>
         <span class="zen-hint">Move pointer to steer light · Click hill or sea</span>
       </div>
 
@@ -404,22 +408,49 @@
           </div>
         </div>
 
-        <div class="control-pill bg-dock">
+      </div>
+
+      <div class="scene-dock">
+        <div class="control-pill bg-dock" title="Background scene">
           <svg class="bg-dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="3" />
             <circle cx="8.5" cy="8.5" r="1.5" />
             <polyline points="21 15 16 10 5 21" />
           </svg>
-          <div class="bg-select-control">
-            <label for="bgThemeSelect" class="sr-only">Background scene</label>
-            <select id="bgThemeSelect" class="interval-select bg-theme-select" title="Choose background scene">
-              <option value="day-night">Day &amp; Night</option>
-              <option value="world-sun">World Sun</option>
-              <option value="aurora">Aurora</option>
-              <option value="cosmic">Cosmic</option>
-              <option value="zen-ocean">Zen Ocean</option>
-              <option value="hex">Live Hex</option>
-            </select>
+          <label for="bgThemeSelect" class="sr-only">Background scene</label>
+          <select id="bgThemeSelect" class="bg-theme-select">
+            <option value="day-night">Day &amp; Night</option>
+            <option value="world-sun">World Sun</option>
+            <option value="aurora">Aurora</option>
+            <option value="cosmic">Cosmic</option>
+            <option value="zen-ocean">Zen Ocean</option>
+            <option value="hex">Live Hex</option>
+          </select>
+        </div>
+
+        <div class="install-wrapper">
+          <button id="installAppBtn" class="control-pill install-btn hidden" type="button" aria-label="Install app" title="Install app" aria-haspopup="dialog" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12" />
+              <polyline points="7 10 12 15 17 10" />
+              <path d="M5 21h14" />
+            </svg>
+          </button>
+          <div id="installHelp" class="install-help hidden" role="dialog" aria-label="Install Hex Clock">
+            <p class="install-help-title">Install Hex Clock</p>
+            <ol class="install-help-steps">
+              <li>
+                Tap
+                <svg class="install-help-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label="Share">
+                  <path d="M12 3v12" />
+                  <polyline points="8 7 12 3 16 7" />
+                  <path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" />
+                </svg>
+                <strong>Share</strong> in Safari's toolbar
+              </li>
+              <li>Choose <strong>Add to Home Screen</strong></li>
+              <li>Open Hex Clock from your Home Screen for a full-screen clock with no browser bars</li>
+            </ol>
           </div>
         </div>
       </div>
