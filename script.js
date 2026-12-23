@@ -20,6 +20,42 @@ let isMuted = false;
 let announceInterval = 5; // Default to 5 minutes
 let lastAnnouncedMinute = null;
 let lastDisplayedTime = { hours: -1, minutes: -1, seconds: -1, milliseconds: -1 };
+let preferredVoice = null;
+
+const PREFERRED_VOICE_NAMES = [
+  "Google US English",
+  "Samantha",
+  "Microsoft Aria Online (Natural)",
+  "Microsoft Jenny Online (Natural)",
+  "Google UK English Female",
+  "Google UK English Male",
+  "Microsoft Zira",
+  "Alex",
+  "Daniel",
+  "Karen",
+  "Moira",
+];
+
+const NOVELTY_VOICE_NAMES = new Set([
+  "albert",
+  "bad news",
+  "bahh",
+  "bells",
+  "boing",
+  "bubbles",
+  "cellos",
+  "fred",
+  "good news",
+  "jester",
+  "junior",
+  "organ",
+  "ralph",
+  "superstar",
+  "trinoids",
+  "whisper",
+  "wobble",
+  "zarvox",
+]);
 
 // Initialize audio context
 async function initAudio() {
@@ -194,19 +230,87 @@ function updateToggleFormat() {
   }
 }
 
+function selectPreferredVoice() {
+  if (!("speechSynthesis" in window)) return null;
+
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices || voices.length === 0) return null;
+
+  for (const preferredName of PREFERRED_VOICE_NAMES) {
+    const target = preferredName.toLowerCase();
+    const match =
+      voices.find((voice) => voice.name.toLowerCase() === target) ||
+      voices.find((voice) => voice.name.toLowerCase().includes(target));
+    if (match) {
+      preferredVoice = match;
+      return preferredVoice;
+    }
+  }
+
+  const standardVoices = voices.filter(
+    (voice) => !NOVELTY_VOICE_NAMES.has(voice.name.toLowerCase())
+  );
+  const candidates = standardVoices.length > 0 ? standardVoices : voices;
+
+  const isNaturalVoice = (voice) =>
+    /natural|neural|enhanced|premium|google|siri/i.test(voice.name);
+  const isEnUS = (voice) => /^en[-_]US$/i.test(voice.lang);
+  const isEnglish = (voice) => /^en([-_]|$)/i.test(voice.lang);
+
+  preferredVoice =
+    candidates.find((voice) => isEnUS(voice) && isNaturalVoice(voice)) ||
+    candidates.find((voice) => isEnglish(voice) && isNaturalVoice(voice)) ||
+    candidates.find((voice) => isEnUS(voice) && voice.default) ||
+    candidates.find((voice) => isEnUS(voice)) ||
+    candidates.find((voice) => isEnglish(voice) && voice.default) ||
+    candidates.find((voice) => isEnglish(voice)) ||
+    candidates.find((voice) => voice.default) ||
+    candidates[0] ||
+    null;
+
+  return preferredVoice;
+}
+
+function initSpeechSynthesis() {
+  if (!("speechSynthesis" in window)) return;
+
+  selectPreferredVoice();
+  if (typeof window.speechSynthesis.addEventListener === "function") {
+    window.speechSynthesis.addEventListener("voiceschanged", selectPreferredVoice);
+  } else {
+    window.speechSynthesis.onvoiceschanged = selectPreferredVoice;
+  }
+}
+
 function announceTime(hours, minutes) {
+  if (!("speechSynthesis" in window)) return;
+
   const timeString = `${hours.toString().padStart(2, "0")}:${minutes
     .toString()
     .padStart(2, "0")}`;
   const utterance = new SpeechSynthesisUtterance(`The time is ${timeString}`);
+  const voice = preferredVoice || selectPreferredVoice();
+
+  if (voice) {
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+  } else {
+    utterance.lang = "en-US";
+  }
+
+  utterance.rate = 1;
+  utterance.pitch = 1;
   utterance.volume = 0.5; // 50% volume, not affected by volume knob
-  speechSynthesis.speak(utterance);
+
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
 }
 
 // Initialize everything
 async function initialize() {
   initBackgroundAudio();
   attemptAutoplay();
+  initSpeechSynthesis();
   updateToggleFormat();
   updateTime();
   // Use 300ms interval for millisecond updates
