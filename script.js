@@ -21,6 +21,7 @@ let announceInterval = 5; // Default to 5 minutes
 let lastAnnouncedMinute = null;
 let lastDisplayedTime = { hours: -1, minutes: -1, seconds: -1, milliseconds: -1 };
 let preferredVoice = null;
+let copyFeedbackTimeout = null;
 
 const PREFERRED_VOICE_NAMES = [
   "Google US English",
@@ -134,23 +135,26 @@ function updateTime() {
   document.getElementById("date").textContent = formatDate(now);
 
   // Update hex code display
-  const hexCode =
+  const hexCode = (
     "#" +
     red.toString(16).pad(2) +
     green.toString(16).pad(2) +
-    blue.toString(16).pad(2);
-  const rgbCode = `rgb(${red},${green},${blue})`;
+    blue.toString(16).pad(2)
+  ).toUpperCase();
+  const rgbCode = `rgb(${red}, ${green}, ${blue})`;
   document.getElementById("hexCode").textContent = showRGB ? rgbCode : hexCode;
+
+  const colorSwatch = document.getElementById("colorSwatch");
+  if (colorSwatch) {
+    colorSwatch.style.backgroundColor = rgbCode;
+  }
 
   // Update background color
   document.body.style.backgroundColor = rgbCode;
 
-  // Add/remove light class based on brightness
-  if (red > 200 && green > 200 && blue > 200) {
-    document.querySelector(".clock").classList.add("light");
-  } else {
-    document.querySelector(".clock").classList.remove("light");
-  }
+  // Switch between light and dark foreground using relative luminance
+  const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+  document.body.classList.toggle("theme-light", luminance > 0.65);
 
   // Announce time at exact multiples of the interval (e.g., 2:05, 2:10, ...)
   if (
@@ -325,6 +329,7 @@ document.getElementById("togglePlay").addEventListener("click", function () {
   isPlaying = !isPlaying;
   this.classList.toggle("playing");
   this.classList.toggle("paused");
+  this.setAttribute("aria-pressed", String(isPlaying));
   if (isPlaying) {
     playBeep();
   }
@@ -333,10 +338,38 @@ document.getElementById("togglePlay").addEventListener("click", function () {
 document.getElementById("toggleMute").addEventListener("click", function () {
   isMuted = !isMuted;
   this.classList.toggle("muted");
+  this.setAttribute("aria-pressed", String(isMuted));
   if (backgroundAudio) {
     backgroundAudio.muted = isMuted;
   }
 });
+
+const speakNowButton = document.getElementById("speakNow");
+if (speakNowButton) {
+  speakNowButton.addEventListener("click", function () {
+    const now = new Date();
+    announceTime(now.getHours(), now.getMinutes());
+  });
+}
+
+const hexCodeBtn = document.getElementById("hexCodeBtn");
+if (hexCodeBtn) {
+  hexCodeBtn.addEventListener("click", async function () {
+    const colorText = document.getElementById("hexCode").textContent;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(colorText);
+      }
+      this.classList.add("copied");
+      clearTimeout(copyFeedbackTimeout);
+      copyFeedbackTimeout = setTimeout(() => {
+        this.classList.remove("copied");
+      }, 1500);
+    } catch (error) {
+      console.error("Error copying color code:", error);
+    }
+  });
+}
 
 document.getElementById("volumeSlider").addEventListener("input", function (e) {
   const volume = parseFloat(e.target.value);

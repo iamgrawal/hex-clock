@@ -5,49 +5,104 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hex Clock</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 
 <body>
+  <div class="ambient-layer" aria-hidden="true">
+    <div class="gradient-ball ball-1"></div>
+    <div class="gradient-ball ball-2"></div>
+    <div class="gradient-ball ball-3"></div>
+  </div>
+
   <div class="container">
-    <div class="top-controls">
-      <div class="audio-controls">
-        <button id="togglePlay" class="control-btn paused">
-          <span class="play-icon">▶</span>
-          <span class="pause-icon">⏸</span>
+    <header class="top-controls">
+      <div class="control-pill audio-controls">
+        <button id="togglePlay" class="control-btn paused" type="button" aria-label="Toggle beat" aria-pressed="false" title="Toggle beat">
+          <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.02-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z" />
+          </svg>
+          <svg class="pause-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16" rx="1.2" />
+            <rect x="14" y="4" width="4" height="16" rx="1.2" />
+          </svg>
         </button>
-        <button id="toggleMute" class="control-btn">
-          <span class="volume-icon">🔊</span>
+
+        <button id="toggleMute" class="control-btn" type="button" aria-label="Toggle mute" aria-pressed="false" title="Mute / Unmute">
+          <svg class="volume-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <svg class="volume-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none" />
+            <line x1="22" y1="9" x2="16" y2="15" />
+            <line x1="16" y1="9" x2="22" y2="15" />
+          </svg>
         </button>
+
         <div class="volume-control">
-          <input type="range" id="volumeSlider" min="0" max="0.2" step="0.05" value="0.02">
+          <input type="range" id="volumeSlider" min="0" max="0.2" step="0.01" value="0.02" aria-label="Background volume" title="Volume">
         </div>
       </div>
-      <div class="interval-control">
-        <select id="intervalSelect" class="interval-select">
-          <option value="5" selected>5m</option>
-          <option value="15">15m</option>
-          <option value="30">30m</option>
-          <option value="60">60m</option>
-        </select>
+
+      <div class="control-pill speech-controls">
+        <button id="speakNow" class="control-btn speak-btn" type="button" aria-label="Speak current time" title="Speak time now">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 6v12" />
+            <path d="M8 9v6" />
+            <path d="M16 9v6" />
+            <path d="M4 11v2" />
+            <path d="M20 11v2" />
+          </svg>
+        </button>
+        <span class="pill-divider" aria-hidden="true"></span>
+        <div class="interval-control">
+          <label for="intervalSelect" class="sr-only">Announcement interval</label>
+          <select id="intervalSelect" class="interval-select" title="Speech announcement interval">
+            <option value="5" selected>Every 5m</option>
+            <option value="15">Every 15m</option>
+            <option value="30">Every 30m</option>
+            <option value="60">Every 60m</option>
+          </select>
+        </div>
       </div>
-    </div>
-    <div class="clock-container">
-      <div class="clock">
-        <span id="hours">00</span>:<span id="minutes">00</span>:<span id="seconds">00</span>.<span id="milliseconds">000</span>
+    </header>
+
+    <main class="clock-stage">
+      <div class="clock-container">
+        <div class="clock" aria-live="off">
+          <span id="hours" class="digit-pair">00</span><span class="colon">:</span><span id="minutes" class="digit-pair">00</span><span class="colon">:</span><span id="seconds" class="digit-pair">00</span><span class="ms-group"><span class="ms-dot">.</span><span id="milliseconds">000</span></span>
+        </div>
       </div>
-    </div>
-    <div class="date-container">
-      <div class="date" id="date">January 1, 2024</div>
-    </div>
-    <div id="hexCode" class="hex" title="Click to toggle between RGB and HEX">#000000</div>
-    <div class="toggle-format" id="toggleFormat">
-      <span id="rgbToggle">rgb</span> / <span id="hexToggle">hex</span>
-    </div>
+      <div class="date-container">
+        <div class="date" id="date">January 1, 2024</div>
+      </div>
+    </main>
+
+    <footer class="bottom-dock">
+      <div class="color-dock">
+        <button id="hexCodeBtn" class="hex-btn" type="button" title="Click to copy color code" aria-label="Copy color code">
+          <span id="colorSwatch" class="color-swatch" aria-hidden="true"></span>
+          <span id="hexCode" class="hex">#000000</span>
+          <span id="copyFeedback" class="copy-feedback" aria-live="polite">Copied</span>
+          <svg class="copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+        </button>
+
+        <div class="toggle-format" id="toggleFormat" role="group" aria-label="Color format">
+          <button type="button" id="hexToggle" class="format-btn active">HEX</button>
+          <button type="button" id="rgbToggle" class="format-btn">RGB</button>
+        </div>
+      </div>
+    </footer>
   </div>
-  <div class="gradient-ball"></div>
-  <div class="gradient-ball"></div>
-  <div class="gradient-ball"></div>
+
   <audio id="backgroundAudio" loop>
     <source src="beats.webm" type="audio/webm">
   </audio>
