@@ -75,6 +75,8 @@ const TIMER_PRESETS = {
 };
 
 const LAST_SCENE_STORAGE_KEY = "hexClockLastScene";
+const STATE_DB_KEY = "state";
+const LAST_SCENE_DB_KEY = "lastScene";
 const AVAILABLE_SCENES = [
   "day-night",
   "world-sun",
@@ -84,24 +86,25 @@ const AVAILABLE_SCENES = [
   "hex",
 ];
 
+const ALARM_TONES = {
+  "phone-ring": { label: "Phone Ring", src: "tones/phone-ring.mp3" },
+  "bright-bells": { label: "Bright Bells", src: "tones/bright-bells.mp3" },
+  "classic-beep": { label: "Classic Beep", src: "tones/classic-beep.mp3" },
+  "soft-message": { label: "Soft Message", src: "tones/soft-message.mp3" },
+  "gentle-rise": { label: "Gentle Rise", src: "tones/gentle-rise.mp3" },
+  "bubble-pop": { label: "Bubble Pop", src: "tones/bubble-pop.mp3" },
+  chime: { label: "Classic Chime", src: null },
+};
+const DEFAULT_ALARM_TONE = "phone-ring";
+
+let lastScene = null;
+
 function recordLastScene(scene) {
-  try {
-    sessionStorage.setItem(LAST_SCENE_STORAGE_KEY, scene);
-    localStorage.setItem(LAST_SCENE_STORAGE_KEY, scene);
-  } catch {
-    // Ignore storage quota / private-mode errors
-  }
+  lastScene = scene;
+  window.HexClockStore.set(LAST_SCENE_DB_KEY, scene);
 }
 
 function pickRandomScene() {
-  let lastScene = null;
-  try {
-    lastScene =
-      sessionStorage.getItem(LAST_SCENE_STORAGE_KEY) ||
-      localStorage.getItem(LAST_SCENE_STORAGE_KEY);
-  } catch {
-    // Ignore storage access errors
-  }
   const candidates = AVAILABLE_SCENES.filter((scene) => scene !== lastScene);
   const pool = candidates.length ? candidates : AVAILABLE_SCENES;
   const chosen = pool[Math.floor(Math.random() * pool.length)];
@@ -110,9 +113,8 @@ function pickRandomScene() {
 }
 
 // Persisted user preferences & data
-function loadState() {
-  const randomScene = pickRandomScene();
-  const defaults = {
+function createDefaultState() {
+  return {
     showRGB: false,
     use12Hour: false,
     showMs: true,
@@ -120,46 +122,73 @@ function loadState() {
     primaryTz: "local",
     announceInterval: 30,
     soundscape: "cortisol",
-    bgTheme: randomScene,
+    alarmTone: DEFAULT_ALARM_TONE,
+    bgTheme: AVAILABLE_SCENES[0],
     volume: 0.35,
     worldClocks: ["America/New_York", "Europe/London", "Asia/Tokyo"],
     alarms: [],
+    notes: [],
   };
+}
+
+/** One-time import of data saved by earlier versions that used localStorage. */
+function readLegacyLocalStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      return { ...defaults, ...JSON.parse(raw), bgTheme: randomScene };
-    }
+    if (raw) return JSON.parse(raw);
     const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
     if (legacyRaw) {
       const legacy = JSON.parse(legacyRaw);
       return {
-        ...defaults,
-        showRGB: legacy.showRGB ?? defaults.showRGB,
-        use12Hour: legacy.use12Hour ?? defaults.use12Hour,
-        showMs: legacy.showMs ?? defaults.showMs,
-        showWorldClocks: legacy.showWorldClocks ?? defaults.showWorldClocks,
-        primaryTz: legacy.primaryTz ?? defaults.primaryTz,
-        worldClocks: legacy.worldClocks ?? defaults.worldClocks,
-        alarms: legacy.alarms ?? defaults.alarms,
-        bgTheme: randomScene,
+        showRGB: legacy.showRGB,
+        use12Hour: legacy.use12Hour,
+        showMs: legacy.showMs,
+        showWorldClocks: legacy.showWorldClocks,
+        primaryTz: legacy.primaryTz,
+        worldClocks: legacy.worldClocks,
+        alarms: legacy.alarms,
       };
     }
-    return defaults;
   } catch {
-    return defaults;
+    // Ignore unreadable legacy data
+  }
+  return null;
+}
+
+function clearLegacyLocalStorage() {
+  try {
+    [STORAGE_KEY, LEGACY_STORAGE_KEY, LAST_SCENE_STORAGE_KEY].forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Ignore storage access errors
   }
 }
 
-const state = loadState();
+const state = createDefaultState();
+let isStateLoaded = false;
+
+async function loadState() {
+  let persisted = await window.HexClockStore.get(STATE_DB_KEY);
+  lastScene = (await window.HexClockStore.get(LAST_SCENE_DB_KEY)) ?? null;
+
+  if (!persisted) {
+    const legacy = readLegacyLocalStorage();
+    if (legacy) {
+      persisted = Object.fromEntries(Object.entries(legacy).filter(([, value]) => value !== undefined));
+      await window.HexClockStore.set(STATE_DB_KEY, persisted);
+      clearLegacyLocalStorage();
+    }
+  }
+
+  const { bgTheme: _ignoredScene, ...saved } = persisted || {};
+  Object.assign(state, saved, { bgTheme: pickRandomScene() });
+  if (!ALARM_TONES[state.alarmTone]) state.alarmTone = DEFAULT_ALARM_TONE;
+  isStateLoaded = true;
+}
 
 function saveState() {
-  try {
-    const { bgTheme: _ephemeralScene, ...persistedState } = state;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedState));
-  } catch {
-    // Ignore storage quota / private-mode errors
-  }
+  if (!isStateLoaded) return;
+  const { bgTheme: _ephemeralScene, ...persistedState } = state;
+  window.HexClockStore.set(STATE_DB_KEY, persistedState);
 }
 
 // Runtime variables
@@ -305,32 +334,30 @@ const ambientEngine = {
     this.activeType = null;
   },
 
+  /** Starts a soundscape; resolves to false when the browser blocks playback. */
   start(type) {
     this.stopImmediate();
     this.activeType = type;
 
     if (type === "cortisol") {
-      if (cortisolAudio) {
-        cortisolAudio.playbackRate = 1.0;
-        cortisolAudio.muted = isMuted;
-        cortisolAudio.volume = Math.max(0, Math.min(1, state.volume));
-        cortisolAudio.play().catch(() => {});
-      }
-      return;
+      if (!cortisolAudio) return Promise.resolve(false);
+      cortisolAudio.playbackRate = 1.0;
+      cortisolAudio.muted = isMuted;
+      cortisolAudio.volume = Math.max(0, Math.min(1, state.volume));
+      return cortisolAudio.play().then(() => true, () => false);
     }
 
     if (type === "beats") {
-      if (backgroundAudio) {
-        backgroundAudio.playbackRate = 1.0;
-        backgroundAudio.muted = isMuted;
-        backgroundAudio.volume = Math.max(0, Math.min(1, state.volume * 0.5));
-        backgroundAudio.play().catch(() => {});
-      }
-      return;
+      if (!backgroundAudio) return Promise.resolve(false);
+      backgroundAudio.playbackRate = 1.0;
+      backgroundAudio.muted = isMuted;
+      backgroundAudio.volume = Math.max(0, Math.min(1, state.volume * 0.5));
+      return backgroundAudio.play().then(() => true, () => false);
     }
 
     const ctx = ensureAudioContext();
-    if (!ctx) return;
+    if (!ctx) return Promise.resolve(false);
+    const isRunning = ctx.state === "running";
 
     const now = ctx.currentTime;
     const masterGain = ctx.createGain();
@@ -447,6 +474,11 @@ const ambientEngine = {
         this.activeNodes.push(osc, vGain);
       });
     }
+    if (isRunning) return Promise.resolve(true);
+    return Promise.race([
+      ctx.resume().then(() => ctx.state === "running"),
+      new Promise((resolve) => setTimeout(() => resolve(false), 400)),
+    ]);
   },
 
   stop() {
@@ -683,10 +715,75 @@ function formatClockHours(hours24) {
   return { displayHours: h12.pad(2), ampm };
 }
 
+const LOCAL_TZ_ID = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const TZ_REGION_ORDER = ["America", "Europe", "Asia", "Africa", "Australia", "Pacific", "Atlantic", "Indian", "Antarctica", "Arctic"];
+const zoneLabelCache = new Map();
+
+function resolveZoneId(tzId) {
+  return !tzId || tzId === "local" ? LOCAL_TZ_ID : tzId;
+}
+
+function formatZoneName(tzId, style) {
+  try {
+    const part = new Intl.DateTimeFormat("en-US", { timeZone: resolveZoneId(tzId), timeZoneName: style })
+      .formatToParts(new Date())
+      .find((p) => p.type === "timeZoneName");
+    return part ? part.value : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Cached "GMT+5:30"-style offset and long zone name ("India Standard Time"). */
+function getZoneLabels(tzId) {
+  const key = resolveZoneId(tzId);
+  if (!zoneLabelCache.has(key)) {
+    zoneLabelCache.set(key, {
+      offset: formatZoneName(key, "shortOffset") || formatZoneName(key, "short"),
+      longName: formatZoneName(key, "long"),
+    });
+  }
+  return zoneLabelCache.get(key);
+}
+
+function getAllTimeZoneIds() {
+  const ids = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  const all = new Set([...ids, ...TIMEZONES.map((tz) => tz.id).filter((id) => id !== "local")]);
+  return [...all];
+}
+
+/** Browsers still report some legacy IANA names; show the current city names. */
+const LEGACY_CITY_NAMES = {
+  "Asia/Calcutta": "Kolkata",
+  "Asia/Saigon": "Ho Chi Minh City",
+  "Asia/Katmandu": "Kathmandu",
+  "Asia/Rangoon": "Yangon",
+  "Europe/Kiev": "Kyiv",
+  "America/Godthab": "Nuuk",
+  "Pacific/Truk": "Chuuk",
+  "Pacific/Ponape": "Pohnpei",
+  "Atlantic/Faeroe": "Faroe",
+};
+
 function getZoneCityName(tzId) {
   const found = TIMEZONES.find((tz) => tz.id === tzId);
   if (found) return found.city;
+  if (LEGACY_CITY_NAMES[tzId]) return LEGACY_CITY_NAMES[tzId];
   return tzId.split("/").pop().replace(/_/g, " ");
+}
+
+/** "Knox, Indiana" for America/Indiana/Knox; "Tokyo" for Asia/Tokyo. */
+function getZonePlaceLabel(tzId) {
+  if (LEGACY_CITY_NAMES[tzId]) return LEGACY_CITY_NAMES[tzId];
+  const segments = tzId.split("/").slice(1).reverse().map((s) => s.replace(/_/g, " "));
+  return segments.length ? segments.join(", ") : tzId;
+}
+
+function getZoneCaption(tzId) {
+  const { longName, offset } = getZoneLabels(tzId);
+  const city = tzId === "local" ? `Local Time · ${getZoneCityName(LOCAL_TZ_ID)}` : getZoneCityName(tzId);
+  if (!longName) return city;
+  return `${city} · ${longName}${offset && offset !== longName ? ` (${offset})` : ""}`;
 }
 
 function getRelativeDayLabel(now, tzId) {
@@ -810,27 +907,41 @@ function renderWorldClocks(now = new Date()) {
   section.classList.toggle("hidden", !state.showWorldClocks);
   if (!state.showWorldClocks) return;
 
-  if (list.childElementCount !== state.worldClocks.length) {
+  const listKey = state.worldClocks.join("|");
+  if (list.dataset.key !== listKey) {
+    list.dataset.key = listKey;
     list.innerHTML = "";
     state.worldClocks.forEach((tzId) => {
+      const cityName = getZoneCityName(tzId);
       const card = document.createElement("div");
       card.className = "world-card";
       card.dataset.tz = tzId;
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.title = `Make ${cityName} the main clock`;
+      card.setAttribute("aria-label", `${cityName}. Make it the main clock`);
+      card.addEventListener("click", () => setPrimaryTimezone(tzId));
+      card.addEventListener("keydown", (e) => {
+        if (e.target !== card || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        setPrimaryTimezone(tzId);
+      });
 
       const header = document.createElement("div");
       header.className = "world-card-header";
 
       const city = document.createElement("span");
       city.className = "world-city";
-      city.textContent = getZoneCityName(tzId);
+      city.textContent = cityName;
 
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "world-remove-btn";
       removeBtn.textContent = "×";
-      removeBtn.title = `Remove ${getZoneCityName(tzId)}`;
-      removeBtn.setAttribute("aria-label", `Remove ${getZoneCityName(tzId)}`);
-      removeBtn.addEventListener("click", () => {
+      removeBtn.title = `Remove ${cityName}`;
+      removeBtn.setAttribute("aria-label", `Remove ${cityName}`);
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
         state.worldClocks = state.worldClocks.filter((id) => id !== tzId);
         saveState();
         populateTimezoneSelects();
@@ -863,29 +974,100 @@ function renderWorldClocks(now = new Date()) {
   });
 }
 
+/** Popular zones first, then every IANA zone grouped by region. */
+function buildTimezoneGroups() {
+  const popular = TIMEZONES.map((tz) => ({
+    id: tz.id,
+    label: tz.id === "local" ? `Local Time (${getZoneCityName(LOCAL_TZ_ID)})` : tz.city,
+  }));
+
+  const regions = new Map();
+  getAllTimeZoneIds().forEach((id) => {
+    const region = id.includes("/") ? id.split("/")[0] : "Other";
+    if (!regions.has(region)) regions.set(region, []);
+    regions.get(region).push({ id, label: getZonePlaceLabel(id) });
+  });
+
+  const regionOrder = (name) => {
+    const index = TZ_REGION_ORDER.indexOf(name);
+    return index === -1 ? TZ_REGION_ORDER.length : index;
+  };
+  const regionGroups = [...regions.entries()]
+    .sort(([a], [b]) => regionOrder(a) - regionOrder(b) || a.localeCompare(b))
+    .map(([region, zones]) => ({
+      label: region,
+      zones: zones.sort((a, b) => a.label.localeCompare(b.label)),
+    }));
+
+  return [{ label: "Popular", zones: popular }, ...regionGroups];
+}
+
+function fillTimezoneSelect(select, groups, { selectedId, excludeIds }) {
+  select.innerHTML = "";
+  groups.forEach((group) => {
+    const zones = group.zones.filter((zone) => !excludeIds.has(zone.id));
+    if (!zones.length) return;
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = group.label;
+    zones.forEach((zone) => {
+      const opt = document.createElement("option");
+      opt.value = zone.id;
+      const { offset } = getZoneLabels(zone.id);
+      opt.textContent = offset ? `${zone.label} · ${offset}` : zone.label;
+      optgroup.appendChild(opt);
+    });
+    select.appendChild(optgroup);
+  });
+  if (selectedId) select.value = selectedId;
+}
+
+/**
+ * Make `tzId` the main clock. When it comes from the world-clock strip, the
+ * previous main zone takes its slot so neither disappears.
+ */
+function setPrimaryTimezone(tzId) {
+  const previous = state.primaryTz;
+  if (!tzId || tzId === previous) return;
+
+  const slot = state.worldClocks.indexOf(tzId);
+  if (slot !== -1) {
+    state.worldClocks[slot] = previous;
+    state.worldClocks = state.worldClocks.filter((id, index, all) => all.indexOf(id) === index);
+  }
+  state.primaryTz = tzId;
+
+  lastDisplayedTime = { hours: -1, minutes: -1, seconds: -1, milliseconds: -1 };
+  saveState();
+  populateTimezoneSelects();
+  updateDisplaySettingsUI();
+  if (scenicManager) {
+    scenicManager.zenOcean.clearManualOverride();
+    scenicManager.updateZenNightButton();
+  }
+  updateTime();
+  renderWorldClocks(new Date());
+
+  const clock = document.querySelector(".clock-container");
+  if (clock) {
+    clock.classList.remove("zone-swapped");
+    void clock.offsetWidth;
+    clock.classList.add("zone-swapped");
+  }
+}
+
 function populateTimezoneSelects() {
+  const groups = buildTimezoneGroups();
+
   const primarySelect = document.getElementById("primaryTzSelect");
   if (primarySelect) {
-    primarySelect.innerHTML = "";
-    TIMEZONES.forEach((tz) => {
-      const opt = document.createElement("option");
-      opt.value = tz.id;
-      opt.textContent = tz.city;
-      if (tz.id === state.primaryTz) opt.selected = true;
-      primarySelect.appendChild(opt);
-    });
+    fillTimezoneSelect(primarySelect, groups, { selectedId: state.primaryTz, excludeIds: new Set() });
   }
 
   const worldSelect = document.getElementById("worldTzSelect");
   if (worldSelect) {
-    worldSelect.innerHTML = "";
-    TIMEZONES.filter(
-      (tz) => tz.id !== "local" && !state.worldClocks.includes(tz.id)
-    ).forEach((tz) => {
-      const opt = document.createElement("option");
-      opt.value = tz.id;
-      opt.textContent = `${tz.city} (${tz.id})`;
-      worldSelect.appendChild(opt);
+    fillTimezoneSelect(worldSelect, groups, {
+      selectedId: null,
+      excludeIds: new Set(["local", state.primaryTz, ...state.worldClocks]),
     });
   }
 }
@@ -1024,17 +1206,105 @@ function triggerAlert({ type, title, subtitle, speech, allowSnooze }) {
     .classList.toggle("hidden", !allowSnooze);
   banner.classList.remove("hidden");
 
-  playChime();
+  startAlarmTone();
   speakText(speech);
+}
 
-  clearInterval(chimeLoopInterval);
+const TONE_REPEAT_GAP_MS = 1200;
+let alarmToneAudio = null;
+let alarmToneRepeatTimer = null;
+let isPreviewingTone = false;
+
+function startChimeLoop() {
+  playChime();
   chimeLoopInterval = setInterval(playChime, 3200);
+}
+
+/**
+ * Play the chosen alarm tone until stopped. Short tones repeat with a gap so
+ * they read as rings rather than a continuous buzz.
+ */
+function startAlarmTone({ once = false } = {}) {
+  stopAlarmTone();
+  if (isMuted && !once) return;
+  const tone = ALARM_TONES[state.alarmTone] || ALARM_TONES[DEFAULT_ALARM_TONE];
+  if (!tone.src) {
+    if (once) playChime();
+    else startChimeLoop();
+    return;
+  }
+
+  const audio = new Audio(tone.src);
+  audio.volume = 0.9;
+  audio.addEventListener("ended", () => {
+    if (alarmToneAudio !== audio) return;
+    if (once) {
+      stopAlarmTone();
+      return;
+    }
+    alarmToneRepeatTimer = setTimeout(() => {
+      if (alarmToneAudio !== audio) return;
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+    }, TONE_REPEAT_GAP_MS);
+  });
+  alarmToneAudio = audio;
+  audio.play().catch(() => {
+    if (alarmToneAudio !== audio) return;
+    alarmToneAudio = null;
+    if (once) playChime();
+    else startChimeLoop();
+  });
+}
+
+function stopAlarmTone() {
+  clearInterval(chimeLoopInterval);
+  chimeLoopInterval = null;
+  clearTimeout(alarmToneRepeatTimer);
+  alarmToneRepeatTimer = null;
+  if (alarmToneAudio) {
+    alarmToneAudio.pause();
+    alarmToneAudio = null;
+  }
+  setTonePreviewState(false);
+}
+
+function setTonePreviewState(previewing) {
+  isPreviewingTone = previewing;
+  const btn = document.getElementById("alarmTonePreviewBtn");
+  if (!btn) return;
+  btn.classList.toggle("is-previewing", previewing);
+  btn.setAttribute("aria-pressed", String(previewing));
+  btn.setAttribute("aria-label", previewing ? "Stop tone preview" : "Preview alarm tone");
+  btn.title = previewing ? "Stop preview" : "Preview tone";
+}
+
+function previewAlarmTone() {
+  if (activeAlert) return;
+  if (isPreviewingTone) {
+    stopAlarmTone();
+    return;
+  }
+  startAlarmTone({ once: true });
+  if (alarmToneAudio) setTonePreviewState(true);
+}
+
+function populateAlarmToneSelect() {
+  const select = document.getElementById("alarmToneSelect");
+  if (!select) return;
+  select.innerHTML = "";
+  Object.entries(ALARM_TONES).forEach(([id, tone]) => {
+    const opt = document.createElement("option");
+    opt.value = id;
+    opt.textContent = tone.label;
+    select.appendChild(opt);
+  });
+  select.value = state.alarmTone;
 }
 
 function dismissAlert() {
   activeAlert = null;
-  clearInterval(chimeLoopInterval);
-  chimeLoopInterval = null;
+  stopAlarmTone();
   document.getElementById("alertBanner").classList.add("hidden");
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
@@ -1328,6 +1598,35 @@ function initBackgroundAudio() {
   backgroundAudio.volume = Math.max(0, Math.min(1, state.volume * 0.5));
 }
 
+const USER_GESTURE_EVENTS = ["pointerdown", "keydown", "touchend"];
+
+/**
+ * Autoplay the saved soundscape (Cortisol Calm by default). Browsers block
+ * audio before the first interaction, so on refusal it starts on the first
+ * click/tap/keypress anywhere — unless that interaction is on the audio
+ * controls themselves, which then take over.
+ */
+async function autoplayAmbient() {
+  if (isPlaying) return;
+  const soundscape = state.soundscape;
+  const started = await ambientEngine.start(soundscape);
+  if (started) {
+    isPlaying = true;
+    updatePlayButtonUI();
+    return;
+  }
+  if (isPlaying) return;
+  ambientEngine.stopImmediate();
+
+  const startOnGesture = (event) => {
+    USER_GESTURE_EVENTS.forEach((evt) => document.removeEventListener(evt, startOnGesture, true));
+    if (isPlaying) return;
+    if (event.target instanceof Element && event.target.closest("#audioControlsPill")) return;
+    autoplayAmbient();
+  };
+  USER_GESTURE_EVENTS.forEach((evt) => document.addEventListener(evt, startOnGesture, true));
+}
+
 function updatePlayButtonUI() {
   const btn = document.getElementById("togglePlay");
   const pill = document.getElementById("audioControlsPill");
@@ -1366,7 +1665,9 @@ function updateDisplaySettingsUI() {
   document.getElementById("format12Btn").classList.toggle("active", state.use12Hour);
   document.getElementById("toggleMsCheckbox").checked = state.showMs;
   document.getElementById("toggleWorldClocksCheckbox").checked = state.showWorldClocks;
-  document.getElementById("intervalSelect").value = String(announceInterval);
+  document.querySelectorAll("[data-interval-select]").forEach((select) => {
+    select.value = String(announceInterval);
+  });
   document.getElementById("soundscapeSelect").value = state.soundscape;
   document.getElementById("volumeSlider").value = String(state.volume);
   const bgSelect = document.getElementById("bgThemeSelect");
@@ -1374,7 +1675,7 @@ function updateDisplaySettingsUI() {
 
   const tzCaption = document.getElementById("primaryTzCaption");
   if (tzCaption) {
-    tzCaption.textContent = getZoneCityName(state.primaryTz);
+    tzCaption.textContent = getZoneCaption(state.primaryTz);
   }
 }
 
@@ -1409,8 +1710,184 @@ async function toggleZenMode() {
   }
 }
 
+// Notes
+const NOTE_SAVE_DEBOUNCE_MS = 300;
+let activeNoteId = null;
+let noteSaveTimer = null;
+
+function getActiveNote() {
+  return state.notes.find((note) => note.id === activeNoteId) || null;
+}
+
+function splitNoteText(text) {
+  const lines = text
+    .split("\n")
+    .map((line) => window.HexClockMarkdown.toPlainText(line))
+    .filter(Boolean);
+  return {
+    title: lines[0] || "New note",
+    preview: lines.slice(1).join(" ") || "No additional text",
+  };
+}
+
+function formatNoteTime(timestamp) {
+  const date = new Date(timestamp);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: state.use12Hour });
+  }
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString([], { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+function flushNoteSave() {
+  if (noteSaveTimer === null) return;
+  clearTimeout(noteSaveTimer);
+  noteSaveTimer = null;
+  saveState();
+}
+
+function renderNotesBadge() {
+  const badge = document.getElementById("notesCountBadge");
+  badge.textContent = String(state.notes.length);
+  badge.classList.toggle("hidden", state.notes.length === 0);
+}
+
+function renderNotesList() {
+  const list = document.getElementById("notesList");
+  const empty = document.getElementById("notesEmptyState");
+  empty.classList.toggle("hidden", state.notes.length > 0);
+  list.innerHTML = "";
+
+  const sorted = [...state.notes].sort((a, b) => b.updatedAt - a.updatedAt);
+  sorted.forEach((note) => {
+    const { title, preview } = splitNoteText(note.text);
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "note-item";
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "note-item-title";
+    titleEl.textContent = title;
+
+    const previewEl = document.createElement("span");
+    previewEl.className = "note-item-preview";
+    previewEl.textContent = preview;
+
+    const timeEl = document.createElement("span");
+    timeEl.className = "note-item-time";
+    timeEl.textContent = formatNoteTime(note.updatedAt);
+
+    btn.appendChild(titleEl);
+    btn.appendChild(previewEl);
+    btn.appendChild(timeEl);
+    btn.addEventListener("click", () => openNoteEditor(note.id));
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+  renderNotesBadge();
+}
+
+function updateNoteEditorMeta() {
+  const note = getActiveNote();
+  const meta = document.getElementById("notesEditorMeta");
+  meta.textContent = note && note.text.trim() ? `Edited ${formatNoteTime(note.updatedAt)}` : "New note";
+}
+
+function showNotesListView() {
+  flushNoteSave();
+  const note = getActiveNote();
+  if (note && !note.text.trim()) {
+    state.notes = state.notes.filter((n) => n.id !== note.id);
+    saveState();
+  }
+  activeNoteId = null;
+  document.getElementById("notesEditorView").classList.add("hidden");
+  document.getElementById("notesListView").classList.remove("hidden");
+  renderNotesList();
+}
+
+/** Switch the open note between the Markdown source and its rendered preview. */
+function setNoteEditorMode(mode) {
+  const note = getActiveNote();
+  const isPreview = mode === "preview" && note !== null;
+  const textarea = document.getElementById("notesTextarea");
+  const preview = document.getElementById("notesPreview");
+  const writeBtn = document.getElementById("notesWriteBtn");
+  const previewBtn = document.getElementById("notesPreviewBtn");
+
+  if (isPreview) {
+    preview.innerHTML = note.text.trim()
+      ? window.HexClockMarkdown.render(note.text)
+      : '<p class="notes-preview-empty">Nothing to preview yet.</p>';
+  }
+  textarea.classList.toggle("hidden", isPreview);
+  preview.classList.toggle("hidden", !isPreview);
+  writeBtn.classList.toggle("active", !isPreview);
+  previewBtn.classList.toggle("active", isPreview);
+  writeBtn.setAttribute("aria-pressed", String(!isPreview));
+  previewBtn.setAttribute("aria-pressed", String(isPreview));
+
+  if (!isPreview) {
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  }
+}
+
+function isNotePreviewMode() {
+  return !document.getElementById("notesPreview").classList.contains("hidden");
+}
+
+function updateActiveNoteText(text) {
+  const note = getActiveNote();
+  if (!note) return;
+  note.text = text;
+  note.updatedAt = Date.now();
+  updateNoteEditorMeta();
+  clearTimeout(noteSaveTimer);
+  noteSaveTimer = setTimeout(flushNoteSave, NOTE_SAVE_DEBOUNCE_MS);
+}
+
+function openNoteEditor(noteId) {
+  activeNoteId = noteId;
+  const note = getActiveNote();
+  if (!note) return;
+  document.getElementById("notesTextarea").value = note.text;
+  document.getElementById("notesListView").classList.add("hidden");
+  document.getElementById("notesEditorView").classList.remove("hidden");
+  updateNoteEditorMeta();
+  setNoteEditorMode(note.text.trim() ? "preview" : "write");
+}
+
+function createNote() {
+  const now = Date.now();
+  const note = { id: `note-${now}`, text: "", createdAt: now, updatedAt: now };
+  state.notes.push(note);
+  openNoteEditor(note.id);
+}
+
+function setNotesPanelOpen(open) {
+  const widget = document.getElementById("notesWidget");
+  const panel = document.getElementById("notesPanel");
+  const fab = document.getElementById("notesFab");
+  if (!open) showNotesListView();
+  widget.classList.toggle("open", open);
+  panel.classList.toggle("hidden", !open);
+  fab.setAttribute("aria-expanded", String(open));
+  fab.setAttribute("aria-label", open ? "Close notes" : "Open notes");
+  if (open) renderNotesList();
+}
+
+function isNotesPanelOpen() {
+  return !document.getElementById("notesPanel").classList.contains("hidden");
+}
+
 // Initialize everything
 async function initialize() {
+  await loadState();
+  showRGB = state.showRGB;
+  announceInterval = state.announceInterval;
   initBackgroundAudio();
   initSpeechSynthesis();
   initScenicBackgrounds();
@@ -1419,11 +1896,15 @@ async function initialize() {
   updateDisplaySettingsUI();
   updatePlayButtonUI();
   renderAlarms();
+  populateAlarmToneSelect();
+  state.notes = state.notes.filter((note) => note.text.trim());
+  renderNotesBadge();
   updateTimerUI();
   updateStopwatchControls();
   renderWorldClocks(new Date());
   updateTime();
   setInterval(updateTime, 100);
+  autoplayAmbient();
 }
 
 // Event Listeners
@@ -1517,11 +1998,14 @@ document.getElementById("speakNow").addEventListener("click", function () {
   announceTime(parts.hours, parts.minutes);
 });
 
-document.getElementById("intervalSelect").addEventListener("change", function (e) {
-  announceInterval = parseInt(e.target.value, 10);
-  state.announceInterval = announceInterval;
-  lastAnnouncedMinute = null;
-  saveState();
+document.querySelectorAll("[data-interval-select]").forEach((select) => {
+  select.addEventListener("change", (e) => {
+    announceInterval = parseInt(e.target.value, 10);
+    state.announceInterval = announceInterval;
+    lastAnnouncedMinute = null;
+    saveState();
+    updateDisplaySettingsUI();
+  });
 });
 
 // Mode switching
@@ -1573,15 +2057,7 @@ document.getElementById("toggleWorldClocksCheckbox").addEventListener("change", 
 });
 
 document.getElementById("primaryTzSelect").addEventListener("change", (e) => {
-  state.primaryTz = e.target.value;
-  lastDisplayedTime = { hours: -1, minutes: -1, seconds: -1, milliseconds: -1 };
-  saveState();
-  updateDisplaySettingsUI();
-  if (scenicManager) {
-    scenicManager.zenOcean.clearManualOverride();
-    scenicManager.updateZenNightButton();
-  }
-  updateTime();
+  setPrimaryTimezone(e.target.value);
 });
 
 // World Clock Picker
@@ -1730,6 +2206,98 @@ document.getElementById("alarmForm").addEventListener("submit", (e) => {
 
   labelInput.value = "";
 });
+
+// Notes listeners
+document.getElementById("notesFab").addEventListener("click", (e) => {
+  e.stopPropagation();
+  setNotesPanelOpen(!isNotesPanelOpen());
+});
+document.getElementById("notesCloseBtn").addEventListener("click", () => setNotesPanelOpen(false));
+document.getElementById("notesNewBtn").addEventListener("click", createNote);
+document.getElementById("notesBackBtn").addEventListener("click", showNotesListView);
+
+document.getElementById("notesDeleteBtn").addEventListener("click", () => {
+  const note = getActiveNote();
+  if (note && note.text.trim() && !confirm("Delete this note?")) return;
+  clearTimeout(noteSaveTimer);
+  noteSaveTimer = null;
+  state.notes = state.notes.filter((n) => n.id !== activeNoteId);
+  saveState();
+  showNotesListView();
+});
+
+const notesTextarea = document.getElementById("notesTextarea");
+const notesPreview = document.getElementById("notesPreview");
+
+notesTextarea.addEventListener("input", (e) => updateActiveNoteText(e.target.value));
+
+notesTextarea.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.metaKey || e.ctrlKey) return;
+  const { selectionStart, selectionEnd, value } = notesTextarea;
+  if (selectionStart !== selectionEnd) return;
+  const lineStart = value.lastIndexOf("\n", selectionStart - 1) + 1;
+  const continuation = window.HexClockMarkdown.continueList(value.slice(lineStart, selectionStart));
+  if (!continuation) return;
+  e.preventDefault();
+  if (continuation.endList) {
+    notesTextarea.setRangeText("", lineStart, selectionStart, "end");
+  } else {
+    notesTextarea.setRangeText(continuation.insert, selectionStart, selectionEnd, "end");
+  }
+  updateActiveNoteText(notesTextarea.value);
+});
+
+document.getElementById("notesWriteBtn").addEventListener("click", () => setNoteEditorMode("write"));
+document.getElementById("notesPreviewBtn").addEventListener("click", () => setNoteEditorMode("preview"));
+
+notesPreview.addEventListener("change", (e) => {
+  const checkbox = e.target;
+  if (!(checkbox instanceof HTMLInputElement) || checkbox.dataset.line === undefined) return;
+  const note = getActiveNote();
+  if (!note) return;
+  const text = window.HexClockMarkdown.toggleTask(note.text, Number(checkbox.dataset.line));
+  notesTextarea.value = text;
+  updateActiveNoteText(text);
+  checkbox.closest(".task-item")?.classList.toggle("done", checkbox.checked);
+});
+
+notesPreview.addEventListener("dblclick", (e) => {
+  if (e.target instanceof Element && e.target.closest("a, input, label")) return;
+  setNoteEditorMode("write");
+});
+
+document.getElementById("notesEditorView").addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "e") {
+    e.preventDefault();
+    setNoteEditorMode(isNotePreviewMode() ? "write" : "preview");
+  }
+});
+
+document.getElementById("notesWidget").addEventListener("click", (e) => e.stopPropagation());
+
+document.addEventListener("click", () => {
+  if (isNotesPanelOpen()) setNotesPanelOpen(false);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && isNotesPanelOpen()) {
+    setNotesPanelOpen(false);
+    document.getElementById("notesFab").focus();
+  }
+});
+
+window.addEventListener("pagehide", flushNoteSave);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushNoteSave();
+});
+
+document.getElementById("alarmToneSelect").addEventListener("change", (e) => {
+  state.alarmTone = e.target.value;
+  saveState();
+  stopAlarmTone();
+  previewAlarmTone();
+});
+document.getElementById("alarmTonePreviewBtn").addEventListener("click", previewAlarmTone);
 
 document.getElementById("alertDismissBtn").addEventListener("click", dismissAlert);
 document.getElementById("alertSnoozeBtn").addEventListener("click", snoozeAlert);
