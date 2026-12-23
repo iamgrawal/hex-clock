@@ -74,8 +74,44 @@ const TIMER_PRESETS = {
   custom: { seconds: 10 * 60, label: "Custom Timer" },
 };
 
+const LAST_SCENE_STORAGE_KEY = "hexClockLastScene";
+const AVAILABLE_SCENES = [
+  "day-night",
+  "world-sun",
+  "aurora",
+  "cosmic",
+  "zen-ocean",
+  "hex",
+];
+
+function recordLastScene(scene) {
+  try {
+    sessionStorage.setItem(LAST_SCENE_STORAGE_KEY, scene);
+    localStorage.setItem(LAST_SCENE_STORAGE_KEY, scene);
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
+function pickRandomScene() {
+  let lastScene = null;
+  try {
+    lastScene =
+      sessionStorage.getItem(LAST_SCENE_STORAGE_KEY) ||
+      localStorage.getItem(LAST_SCENE_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+  const candidates = AVAILABLE_SCENES.filter((scene) => scene !== lastScene);
+  const pool = candidates.length ? candidates : AVAILABLE_SCENES;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  recordLastScene(chosen);
+  return chosen;
+}
+
 // Persisted user preferences & data
 function loadState() {
+  const randomScene = pickRandomScene();
   const defaults = {
     showRGB: false,
     use12Hour: false,
@@ -84,7 +120,7 @@ function loadState() {
     primaryTz: "local",
     announceInterval: 30,
     soundscape: "cortisol",
-    bgTheme: "day-night",
+    bgTheme: randomScene,
     volume: 0.35,
     worldClocks: ["America/New_York", "Europe/London", "Asia/Tokyo"],
     alarms: [],
@@ -92,7 +128,7 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      return { ...defaults, ...JSON.parse(raw) };
+      return { ...defaults, ...JSON.parse(raw), bgTheme: randomScene };
     }
     const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
     if (legacyRaw) {
@@ -106,6 +142,7 @@ function loadState() {
         primaryTz: legacy.primaryTz ?? defaults.primaryTz,
         worldClocks: legacy.worldClocks ?? defaults.worldClocks,
         alarms: legacy.alarms ?? defaults.alarms,
+        bgTheme: randomScene,
       };
     }
     return defaults;
@@ -118,7 +155,8 @@ const state = loadState();
 
 function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const { bgTheme: _ephemeralScene, ...persistedState } = state;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedState));
   } catch {
     // Ignore storage quota / private-mode errors
   }
@@ -665,7 +703,10 @@ function getRelativeDayLabel(now, tzId) {
 // Scenic Dynamic Backgrounds (powered by scenes.js & StableBar lighthouse-scene.js)
 function initScenicBackgrounds() {
   if (!window.HexClockScenes || !window.HexClockScenes.ScenicManager) return;
-  scenicManager = new window.HexClockScenes.ScenicManager();
+  if (!AVAILABLE_SCENES.includes(state.bgTheme)) {
+    state.bgTheme = pickRandomScene();
+  }
+  scenicManager = new window.HexClockScenes.ScenicManager(state.bgTheme);
   scenicManager.setInfoProvider(() => {
     const now = new Date();
     const parts = getTimePartsInZone(now, state.primaryTz);
@@ -677,12 +718,12 @@ function initScenicBackgrounds() {
       now,
     };
   });
-  scenicManager.setTheme(state.bgTheme || "day-night");
+  scenicManager.setTheme(state.bgTheme);
 }
 
 function applyBackgroundTheme() {
   if (scenicManager) {
-    scenicManager.setTheme(state.bgTheme || "day-night");
+    scenicManager.setTheme(state.bgTheme);
   }
 }
 
@@ -1433,7 +1474,7 @@ const bgThemeSelect = document.getElementById("bgThemeSelect");
 if (bgThemeSelect) {
   bgThemeSelect.addEventListener("change", function (e) {
     state.bgTheme = e.target.value;
-    saveState();
+    recordLastScene(state.bgTheme);
     applyBackgroundTheme();
     updateTime();
   });
